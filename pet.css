@@ -168,7 +168,9 @@
 .toy-yarn::before{content:'';position:absolute;inset:1px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,0.7),transparent 55%),repeating-linear-gradient(45deg,transparent,transparent 3px,rgba(235,120,160,0.3) 3px,rgba(235,120,160,0.3) 5px);pointer-events:none}
 .toy-yarn::after{content:'~';position:absolute;font-size:14px;line-height:1;font-weight:900;color:#f4a7c0;right:-6px;bottom:-2px;pointer-events:none;transform:rotate(-20deg)}
 /* Fixed-position variant lives on the shadow root, sits above everything */
-.toy-yarn-fixed{position:fixed!important;z-index:2147483646!important;pointer-events:none}
+.toy-yarn-fixed{position:fixed!important;z-index:2147483646!important;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.toy-yarn-fixed.yarn-controlled{animation:none}
+.toy-yarn-fixed.yarn-held{cursor:grabbing}
 @keyframes toy-yarn-wobble{0%,100%{transform:rotate(0deg)}50%{transform:rotate(8deg)}}
 
 /* Cat batting / pouncing gesture when swatting yarn ball */

@@ -32,6 +32,7 @@
   let bubbleTimer, reactionTimer, idleTimer, lastMessage = globalThis.harness ? Date.now() : (Date.now() - 30000), previousRandomMessage, idleCount = 0;
   let actionButtons = {}, clickTimer = null;
   let toyCleanup = null, lastToyKind = null;
+  let chasingYarn = false;
   let toyUntil = 0, walkUntil = 0, poseUntil = 0, reactionUntil = 0, bubbleUntil = 0;
   let idleDue = 0, nextNap = Date.now() + 105000;
   // Visits belong to the foreground tab, not to the shared manual placement.
@@ -315,7 +316,7 @@
     scheduleAutoWake();
   }
   function say(text) {
-    if (isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || activePose || reactionKind || peekaboo || currentGift) return false;
+    if (isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || chasingYarn || activePose || reactionKind || peekaboo || currentGift) return false;
     bubble.textContent = text; bubble.hidden = false; position();
     const duration = globalThis.harness ? 7000 : 4500;
     bubbleUntil = Date.now() + duration;
@@ -438,7 +439,8 @@
     const spawnSide = catX > maxX - 60 ? -1 : catX < 60 ? 1 : (Math.random() < 0.5 ? -1 : 1);
     const spawnDist = 130 + Math.random() * 70;
     let ballX = Math.max(16, Math.min(innerWidth - 38, catX + 96 + spawnSide * spawnDist));
-    let ballY = catFloor;
+    const ballSize = 22;
+    const ballY = clampToyY(catFloor, ballSize);
 
     // Ball lives in the shadow root with position:fixed so it's screen-absolute
     const ball = document.createElement('div');
@@ -456,16 +458,182 @@
       done = true;
       timers.forEach(clearTimeout);
       clearPose();
-      if (walking) stopWalk(persist);
+      if (chaseFrame !== null) cancelAnimationFrame(chaseFrame);
+      chaseFrame = null;
+      releaseBallCapture();
+      if (walking) stopWalk(persist && !chasingYarn);
+      if (chasingYarn) {
+        chasingYarn = false;
+        clearGait();
+        anchor.classList.remove('walking', 'facing-left');
+        resetRoutine(true);
+      }
       if (ball.isConnected) ball.remove();
     }
+    // Interactive yarn owns its pointer and RAF separately from kitten dragging.
+    let grip = null, chaseFrame = null, previousTime = 0, travelled = 0;
+    const chaseSpeed = 180; // CSS pixels per second
+    const reach = 32;
     trackToy(cleanup);
+
+    function ownsYarn() {
+      return !done && toyCleanup === cleanup;
+    }
+
+    function canChaseYarn() {
+      return ball.isConnected && !isResting() && document.hasFocus() &&
+        !document.fullscreenElement && !state.sleeping && !motion.matches &&
+        panel.hidden && !dragging && !reactionKind && !typing();
+    }
+
+    function releaseBallCapture() {
+      if (!grip) return;
+      const id = grip.id;
+      grip = null; // Normal release can itself dispatch lostpointercapture.
+      ball.classList.remove('yarn-held');
+      if (ball.hasPointerCapture(id)) ball.releasePointerCapture(id);
+    }
+
+    function moveBall(e) {
+      if (!grip || e.pointerId !== grip.id || !Number.isFinite(e.clientX)) return;
+      const nextX = clampToyX(e.clientX - grip.offset, ballSize);
+      const radians = (nextX - grip.startX) / (ballSize / 2);
+      ballX = nextX;
+      ball.style.left = ballX + 'px';
+      ball.style.transform = `${grip.rotation} rotate(${radians}rad)`;
+    }
+
+    function settleYarn() {
+      if (!ownsYarn() || grip) return;
+      activePose = 'batting';
+      anchor.classList.toggle('facing-left', ballX + ballSize / 2 < catX + PET_SIZE / 2);
+      anchor.classList.add('batting');
+      t(() => {
+        if (!ownsYarn() || grip) return;
+        clearPose();
+        anchor.classList.remove('facing-left');
+        ball.style.pointerEvents = 'none';
+        ball.style.transition = 'opacity 450ms ease-out';
+        ball.style.opacity = '0';
+      }, 450);
+      t(() => { if (ownsYarn() && !grip) cancelToy(false); }, 950);
+    }
+
+    function chaseYarn(now) {
+      chaseFrame = null;
+      if (!ownsYarn() || !chasingYarn) return;
+      if (!canChaseYarn() || (grip && !ball.hasPointerCapture(grip.id))) {
+        cancelToy(false);
+        return;
+      }
+
+      // A delayed frame cannot turn into a large step across the screen.
+      const dt = Math.max(0, Math.min(40, now - previousTime)) / 1000;
+      previousTime = now;
+      if (grip) toyUntil = Date.now() + 22000;
+      const gap = ballX + ballSize / 2 - (catX + PET_SIZE / 2);
+      const target = clampToyX(catX + Math.sign(gap) * Math.max(0, Math.abs(gap) - reach), PET_SIZE);
+      const remaining = target - catX;
+
+      if (Math.abs(remaining) > .01) {
+        const step = Math.sign(remaining) * Math.min(Math.abs(remaining), chaseSpeed * dt);
+        if (step !== 0) {
+          walking = true;
+          walkUntil = toyUntil;
+          anchor.classList.add('walking');
+          anchor.classList.toggle('facing-left', step < 0);
+          catX += step;
+          travelled += Math.abs(step);
+          syncGait(travelled, .5, 1000, step < 0);
+          rememberPixels(catX, ay);
+          anchor.style.left = catX + 'px';
+        }
+      } else {
+        if (walking) stopWalk(false);
+        if (!grip) {
+          settleYarn();
+          return;
+        }
+      }
+      chaseFrame = requestAnimationFrame(chaseYarn);
+    }
+
+    ball.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.isPrimary === false || grip || !ownsYarn() || !canChaseYarn()) return;
+      try {
+        ball.setPointerCapture(e.pointerId);
+        if (!ball.hasPointerCapture(e.pointerId)) return;
+      } catch { return; }
+      e.preventDefault();
+      e.stopPropagation();
+
+      // Read the rendered roll before disabling its transition. ballX may
+      // already contain the autonomous roll's destination several frames ahead.
+      const rendered = getComputedStyle(ball);
+      const liveX = parseFloat(rendered.left);
+      const rotation = rendered.transform === 'none' ? '' : rendered.transform;
+      if (Number.isFinite(liveX)) ballX = clampToyX(liveX, ballSize);
+      grip = { id: e.pointerId, offset: e.clientX - ballX, startX: ballX, rotation };
+
+      // Take over this same ball. Keep its registered cleanup for every
+      // existing interruption path, but retire the autonomous sequence.
+      timers.splice(0).forEach(clearTimeout);
+      clearTimeout(clickTimer);
+      stopWalk(false);
+      clearPose();
+      clearGait();
+      anchor.classList.remove('walking', 'facing-left');
+      catX = parseFloat(anchor.style.left);
+      chasingYarn = true;
+      resetRoutine(true);
+      ball.classList.add('yarn-controlled', 'yarn-held');
+      ball.style.transition = 'none';
+      ball.style.opacity = '1';
+      ball.style.left = ballX + 'px';
+      ball.style.top = ballY + 'px';
+      ball.style.transform = rotation || 'none';
+      toyUntil = walkUntil = Date.now() + 22000;
+      previousTime = performance.now();
+      if (chaseFrame === null) chaseFrame = requestAnimationFrame(chaseYarn);
+    });
+
+    ball.addEventListener('pointermove', e => {
+      if (!grip || e.pointerId !== grip.id || !ownsYarn()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!canChaseYarn()) { cancelToy(false); return; }
+      moveBall(e);
+    });
+
+    ball.addEventListener('pointerup', e => {
+      if (!grip || e.pointerId !== grip.id || !ownsYarn()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!canChaseYarn()) { cancelToy(false); return; }
+      moveBall(e);
+      releaseBallCapture();
+      // Allow enough time to physically reach a distant release point.
+      const distance = Math.abs(ballX + ballSize / 2 - catX - PET_SIZE / 2);
+      const timeout = 4000 + Math.ceil(distance / chaseSpeed * 1000);
+      toyUntil = walkUntil = Date.now() + timeout;
+      t(() => { if (ownsYarn() && !grip) cancelToy(false); }, timeout);
+    });
+
+    function cancelBallPointer(e) {
+      if (!grip || e.pointerId !== grip.id || !ownsYarn()) return;
+      e.stopPropagation();
+      cancelToy(false);
+    }
+    ball.addEventListener('pointercancel', cancelBallPointer);
+    ball.addEventListener('lostpointercapture', cancelBallPointer);
+    ball.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+    ball.addEventListener('dblclick', e => { e.preventDefault(); e.stopPropagation(); });
 
     // ── Helper: smoothly walk cat toward a target X over `dur` ms ──
     // In the test harness there is no RAF advancement during setTimeout chains,
     // so we teleport immediately and call onDone so the sequence keeps running.
     function walkCatTo(targetX, dur, onDone) {
-      if (!toyCleanup) { onDone && onDone(); return; }
+      if (!ownsYarn() || chasingYarn) return;
       const startX = parseFloat(anchor.style.left);
       const clampedTarget = Math.max(0, Math.min(maxX, targetX));
       const dir = clampedTarget >= startX ? 1 : -1;
@@ -490,7 +658,7 @@
       syncGait(0, 0, dur || 1200, dir < 0);
 
       function frame(now) {
-        if (!toyCleanup || generation !== walkGeneration) return;
+        if (!ownsYarn() || chasingYarn || generation !== walkGeneration) return;
         const p = Math.min(1, Math.max(0, (now - started) / (dur || 1200)));
         const eased = rampProgress(p);
         catX = startX + (clampedTarget - startX) * eased;
@@ -498,7 +666,7 @@
         rememberPixels(catX, parseFloat(anchor.style.top));
         anchor.style.left = catX + 'px';
         if (p < 1) { walkFrame = requestAnimationFrame(frame); }
-        else { walking = false; clearGait(); anchor.classList.remove('walking'); walkGeneration++; onDone && onDone(); }
+        else { walkFrame = null; walking = false; clearGait(); anchor.classList.remove('walking'); walkGeneration++; onDone && onDone(); }
       }
       walkFrame = requestAnimationFrame(frame);
     }
@@ -596,6 +764,7 @@
                 // Phase 6: ball wobbles to a stop, fades, cleanup
                 t(() => {
                   if (!ball.isConnected) return;
+                  ball.style.pointerEvents = 'none';
                   ball.style.transition = 'opacity 0.9s ease-out';
                   ball.style.opacity = '0';
                 }, finalDelay);
@@ -1659,7 +1828,9 @@
       clearTimeout(clickTimer);
       const openMenu = () => {
         resetRoutine(true);
-        stopWalk(); clearPose(); cancelPeekaboo(true); cancelGift();
+        stopWalk(); clearPose();
+        if (chasingYarn) cancelToy(false);
+        cancelPeekaboo(true); cancelGift();
         if (state.sleeping) wakePet();
         panel.hidden = !panel.hidden; bubble.hidden = true; kitten.setAttribute('aria-expanded', String(!panel.hidden)); position();
       };
@@ -1673,12 +1844,18 @@
       cancelToy(); cancelPeekaboo(true); cancelGift(); callbacks['Pet']();
     });
     document.addEventListener('pointerdown', e => { if (!e.composedPath().includes(host)) { panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); } }, true);
-    root.addEventListener('keydown', e => { if (e.key === 'Escape') { panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); kitten.focus(); } });
+    root.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (chasingYarn) cancelToy(false);
+        panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); kitten.focus();
+      }
+    });
     document.addEventListener('keydown', () => { bubble.hidden = true; }, true);
     document.addEventListener('focusin', syncQuiet, true);
     document.addEventListener('focusout', () => queueMicrotask(syncQuiet), true);
     document.addEventListener('fullscreenchange', syncQuiet, true);
     addEventListener('pageshow', syncQuiet);
+    addEventListener('blur', () => { if (chasingYarn) cancelToy(false); });
     addEventListener('resize', () => {
       resetRoutine(true);
       stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
