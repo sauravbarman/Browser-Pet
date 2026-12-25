@@ -24,6 +24,7 @@
   let state = { ...defaults }, host, root, anchor, kitten, panel, bubble, reaction, title, meter, status;
   let dragging = null, moved = false, walking = false, walkFrame = null, walkGeneration = 0;
   let activePose = null, poseTimer, reactionKind = null;
+  let pickupTimer, draggedClick = false;
   let curiousDirection = 'right', lastPetReaction = -1;
   const petReactions = [
     { gesture: 'pet-nuzzle', symbols: ['♥', '♡', '♥'] },
@@ -326,6 +327,7 @@
     };
   }
   async function save(patch) {
+    endPickup();
     endStroke();
     if ('sleeping' in patch && !('wakeAt' in patch)) patch = { ...patch, wakeAt: null };
     // Capture the visible walk position before rendering any changed preference.
@@ -449,6 +451,7 @@
     return true;
   }
   function stopDrag() {
+    endPickup();
     if (!dragging) return;
     rememberPixels(parseFloat(anchor.style.left), parseFloat(anchor.style.top));
     const id = dragging.id;
@@ -509,8 +512,40 @@
     return true;
   }
   globalThis.__lovebugSay = say;
+  function endPickup() {
+    if (reactionKind === 'pickup' || reactionKind === 'landing') endReaction();
+  }
+  function holdPickup(x) {
+    if (reactionKind !== 'pickup') return;
+    const dx = x - dragging.lookX;
+    if (Math.abs(dx) >= 4) {
+      dragging.lookX = x;
+      dragging.lookColumn = dx < 0 ? 1 : 2;
+    }
+    anchor.classList.remove('pickup-still');
+    anchor.style.setProperty('--pickup-x', (-PET_SIZE * dragging.lookColumn) + 'px');
+    clearTimeout(pickupTimer);
+    pickupTimer = setTimeout(() => {
+      if (reactionKind !== 'pickup' || !dragging) return;
+      dragging.lookColumn = 0;
+      dragging.lookX = x;
+      anchor.classList.add('pickup-still');
+    }, 180);
+  }
+  function landPickup() {
+    reactionKind = 'landing';
+    anchor.classList.add('landing');
+    reactionUntil = Date.now() + 640;
+    reactionTimer = setTimeout(endReaction, 640);
+  }
   function endReaction() {
     clearTimeout(reactionTimer);
+    if (reactionKind === 'pickup' || reactionKind === 'landing') {
+      clearTimeout(pickupTimer);
+      anchor.classList.remove('pickup', 'pickup-still', 'landing');
+      anchor.style.removeProperty('--pickup-x');
+      reactionUntil = 0;
+    }
     reactionKind = null;
     anchor.classList.remove('petting', 'feeding', 'waking');
     if (lastPetReaction !== -1) anchor.classList.remove(petReactions[lastPetReaction].gesture);
@@ -2331,6 +2366,7 @@
     const eatAtlasUrl = chrome.runtime.getURL('pet-eat-hd.png');
     const gestureAtlasUrl = chrome.runtime.getURL('pet-gestures-hd.png');
     const restAtlasUrl = chrome.runtime.getURL('pet-rest-hd.png');
+    const pickupAtlasUrl = chrome.runtime.getURL('pet-pickup-hd.png');
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);
     anchor = el('div', 'anchor'); kitten = el('button', 'kitten'); kitten.type = 'button'; kitten.setAttribute('aria-expanded', 'false');
@@ -2343,6 +2379,7 @@
     gesture.style.setProperty('--eat-atlas', 'url("' + eatAtlasUrl + '")');
     gesture.style.setProperty('--gesture-atlas', 'url("' + gestureAtlasUrl + '")');
     gesture.style.setProperty('--rest-atlas', 'url("' + restAtlasUrl + '")');
+    gesture.style.setProperty('--pickup-atlas', 'url("' + pickupAtlasUrl + '")');
 
     kitten.append(gesture, sleepZ);
     panel = el('section', 'panel'); panel.hidden = true; panel.setAttribute('aria-label', 'Kitten care');
@@ -2390,6 +2427,7 @@
     }
     kitten.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
+      draggedClick = false;
       resetRoutine(true);
       const wasPeeking = Boolean(peekaboo);
       stopWalk(); clearPose(); endReaction(); cancelToy(); cancelPeekaboo(true); cancelGift();
@@ -2400,17 +2438,40 @@
     kitten.addEventListener('pointermove', e => {
       if (!dragging || dragging.id !== e.pointerId) return;
       const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
-      if (Math.hypot(dx, dy) > 9) moved = true;
+      if (!moved && Math.hypot(dx, dy) > 9) {
+        moved = draggedClick = true;
+        clearTimeout(clickTimer);
+        menuPendingUntil = 0;
+        if (!state.sleeping && !isResting() && !motion.matches && !reactionKind) {
+          dragging.lookX = dragging.x;
+          dragging.lookColumn = 0;
+          reactionKind = 'pickup';
+          reactionUntil = Infinity;
+          anchor.classList.add('pickup');
+        }
+      }
       if (!moved) return;
+      holdPickup(e.clientX);
       panel.hidden = bubble.hidden = true;
       const mx = Math.max(0, innerWidth - PET_SIZE), my = Math.max(0, innerHeight - PET_SIZE);
       state.position = { x: mx ? Math.max(0, Math.min(mx, dragging.left + dx)) / mx : 0, y: my ? Math.max(0, Math.min(my, dragging.top + dy)) / my : 0 }; position();
     });
-    const release = () => { if (dragging && moved) save({ position: state.position }); dragging = null; };
-    kitten.addEventListener('pointerup', release); kitten.addEventListener('pointercancel', () => { moved = true; release(); }); kitten.addEventListener('lostpointercapture', release);
+    const release = e => {
+      if (!dragging || dragging.id !== e.pointerId) return;
+      const land = e.type === 'pointerup' && moved && reactionKind === 'pickup' &&
+        !state.sleeping && !isResting() && !motion.matches;
+      if (e.type === 'pointercancel') moved = true;
+      if (moved) void save({ position: state.position });
+      dragging = null;
+      if (land) landPickup();
+    };
+    kitten.addEventListener('pointerup', release);
+    kitten.addEventListener('pointercancel', release);
+    kitten.addEventListener('lostpointercapture', release);
     kitten.addEventListener('click', e => {
       if (moved && e.detail !== 0) { moved = false; return; }
       if (e.detail > 1) return;
+      endPickup();
       endStroke();
       unlockPurr(e);
       menuPendingUntil = e.detail === 0 ? 0 : performance.now() + 220;
@@ -2432,7 +2493,7 @@
       menuPendingUntil = 0;
       endStroke();
       clearTimeout(clickTimer);
-      if (moved) { moved = false; return; }
+      if (moved || draggedClick) { moved = draggedClick = false; return; }
       panel.hidden = true; bubble.hidden = true; kitten.setAttribute('aria-expanded', 'false');
       cancelToy(); cancelPeekaboo(true); cancelGift(); callbacks['Pet']();
     });
@@ -2448,8 +2509,8 @@
     document.addEventListener('focusout', () => queueMicrotask(syncQuiet), true);
     document.addEventListener('fullscreenchange', syncQuiet, true);
     addEventListener('pageshow', syncQuiet);
-    addEventListener('blur', () => { clearNearbyPointer(); endStroke(); releasePurr(); if (chasingYarn) cancelToy(false); });
-    addEventListener('pagehide', () => { clearNearbyPointer(); endStroke(); releasePurr(); });
+    addEventListener('blur', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (chasingYarn) cancelToy(false); });
+    addEventListener('pagehide', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); });
     addEventListener('resize', () => {
       endStroke();
       resetRoutine(true);
@@ -2469,6 +2530,7 @@
       scheduleAutoWake();
     });
     motion.addEventListener('change', () => {
+      endPickup();
       endStroke();
       if (motion.matches) releasePurr();
       if (motion.matches) {
@@ -2491,7 +2553,9 @@
       for (const key of Object.keys(defaults)) if (changes[key]) patch[key] = changes[key].newValue ?? defaults[key];
       // A local drag owns its live position until release; unrelated tab updates
       // may still update name, happiness and visibility without moving the kitten.
-      if (dragging || patch.position?.writer === positionWriter) delete patch.position;
+      if (patch.position?.writer === positionWriter) delete patch.position;
+      if (Object.keys(patch).length) endPickup();
+      if (dragging) delete patch.position;
       else if ('position' in patch) {
         endStroke();
         resetRoutine(true);
@@ -2516,10 +2580,11 @@
     });
     chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       if (message?.type !== 'lovebug:quick-action' || !['toy', 'gift', 'peekaboo'].includes(message.action)) return;
+      if (reactionKind === 'landing') endPickup();
       respond({ status: startQuickAction(message.action, message.toyKind || 'yarn') });
     });
     if (!globalThis.harness) {
-      const optionalAtlasUrls = [playAtlasUrl, eatAtlasUrl, gestureAtlasUrl, restAtlasUrl];
+      const optionalAtlasUrls = [playAtlasUrl, eatAtlasUrl, gestureAtlasUrl, restAtlasUrl, pickupAtlasUrl];
       let nextAtlas = 0;
       let prewarmCallback = null;
       let warmingAtlas = null;

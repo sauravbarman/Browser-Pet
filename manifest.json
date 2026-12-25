@@ -40,7 +40,8 @@
         "pet-play-hd.png",
         "pet-eat-hd.png",
         "pet-gestures-hd.png",
-        "pet-rest-hd.png"
+        "pet-rest-hd.png",
+        "pet-pickup-hd.png"
       ],
       "matches": [
         "http://*/*",

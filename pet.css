@@ -92,6 +92,38 @@
 /* Direct strokes select complete drawings from gesture row 0. */
 .anchor.stroking .gesture,.anchor.stroking .sprite{animation:none;transform:none;transition:none}
 .anchor.stroking .sprite{background-image:var(--gesture-atlas)!important;background-size:768px 768px;background-position:var(--stroke-x,0px) 0;background-repeat:no-repeat}
+/* Manual pickup uses complete drawings. Only the gesture settles on release. */
+.anchor.pickup .gesture,.anchor.landing .gesture,
+.anchor.pickup .sprite,.anchor.landing .sprite{
+  animation:none;
+  transform:none;
+  transition:none;
+}
+.anchor.pickup .sprite,.anchor.landing .sprite{
+  background-image:var(--pickup-atlas)!important;
+  background-size:768px 384px;
+  background-repeat:no-repeat;
+  background-position:var(--pickup-x,0px) 0;
+}
+.anchor.pickup.pickup-still .sprite{animation:hd-held-blink 3.6s step-end infinite}
+@keyframes hd-held-blink{
+  0%,32%,100%{background-position:0 0}
+  28%{background-position:-576px 0}
+}
+.anchor.landing .sprite{animation:hd-landing 640ms step-end 1 both}
+.anchor.landing .gesture{animation:hd-settle 640ms ease-out 1 both}
+@keyframes hd-landing{
+  0%{background-position:0 -192px}
+  19%{background-position:-192px -192px}
+  44%{background-position:-384px -192px}
+  74%,100%{background-position:-576px -192px}
+}
+@keyframes hd-settle{
+  0%{transform:translateY(-5px);animation-timing-function:ease-in}
+  19%{transform:translateY(2px)}
+  44%{transform:translateY(-1px)}
+  74%,100%{transform:translateY(0)}
+}
 /* Eating atlas: 4 x 2 drawn poses, including the floor-aligned bowl. */
 .anchor.feeding .sprite{
   background-image:var(--eat-atlas)!important;
