@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.0] - 2026-12-25
+
+### Added
+* Choose Calm, Normal, or Playful in the popup. Normal is the default, and the setting persists across tabs and browser restarts.
+* Lovebug grooms her paws, yawns, swishes her tail, and tilts her head using the existing artwork. Idle gestures respect reduced motion and Quiet Mode.
+
+### Fixed
+* Recover stalled activities when timers or animation frames are missed. A position update from another tab releases an interrupted yarn chase, and a timed nap retries waking after you release a drag.
+
+### Verification
+* Tested in unpacked Chrome on Windows, including a ten-minute foreground observation of the reviewed implementation in Normal mode. Physical macOS testing is pending.
+
 ## [1.3.5] - 2026-12-25
 
 ### Added
