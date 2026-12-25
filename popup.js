@@ -6,6 +6,11 @@ const giftsToggle = document.getElementById('surpriseGifts');
 const giftOptions = document.getElementById('giftOptions');
 const frequencySelect = document.getElementById('giftFrequency');
 const messagesToggle = document.getElementById('giftMessages');
+const activitySelect = document.getElementById('activity');
+
+function showActivity(value) {
+  activitySelect.value = ['calm', 'normal', 'playful'].includes(value) ? value : 'normal';
+}
 
 function display(data) {
   petName.textContent = typeof data.name === 'string' ? data.name : 'Lovebug';
@@ -28,8 +33,22 @@ chrome.storage.local.get({
   hidden: false,
   surpriseGifts: true,
   giftFrequency: 'normal',
-  giftMessages: true
-}).then(display).catch(() => { status.textContent = 'Storage is unavailable. Try opening this again.'; });
+  giftMessages: true,
+  activity: 'normal'
+}).then(data => {
+  display(data);
+  showActivity(data.activity);
+}).catch(() => { status.textContent = 'Storage is unavailable. Try opening this again.'; });
+
+activitySelect.addEventListener('change', async () => {
+  try {
+    await chrome.storage.local.set({ activity: activitySelect.value });
+  } catch {
+    status.textContent = 'Could not save the activity setting. Try again.';
+    const data = await chrome.storage.local.get({ activity: 'normal' }).catch(() => ({}));
+    showActivity(data.activity);
+  }
+});
 
 toggle.addEventListener('change', async () => {
   try {
@@ -105,6 +124,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (changes.name) petName.textContent = changes.name.newValue || 'Lovebug';
   if (changes.hidden) toggle.checked = !changes.hidden.newValue;
+  if (changes.activity) showActivity(changes.activity.newValue);
   if (changes.surpriseGifts && giftsToggle) {
     giftsToggle.checked = changes.surpriseGifts.newValue !== false;
     if (giftOptions) giftOptions.hidden = !giftsToggle.checked;

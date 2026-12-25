@@ -64,7 +64,7 @@
 @keyframes sprite-idle{0%,100%{background-position:0 0}18%{background-position:-192px 0}36%{background-position:-384px 0}54%{background-position:-576px 0}76%{background-position:0 -192px}79%{background-position:-192px -192px}81%{background-position:-384px -192px}83%{background-position:-576px -192px}85%{background-position:0 0}}
 @keyframes sprite-munch{50%{transform:translateY(4px) rotate(2deg)}}
 @media(prefers-reduced-motion:reduce){.sprite{animation:none!important;background-position:0 0}.sleeping .sprite{background-position:0 -576px}.petting .sprite,.feeding .sprite{background-position:0 -768px}.sprite-z{animation:none!important}}
-.gesture{display:block;width:192px;height:192px;transform-origin:50% 95%;pointer-events:none}
+.gesture{display:block;position:relative;width:192px;height:192px;transform-origin:50% 95%;pointer-events:none}
 .look .gesture{transform:translateX(2px) rotate(2deg)}
 .look-left .gesture{transform:translateX(-2px) rotate(-2deg)}
 /* Frame selection stays on .sprite; only its wrapper performs gestures. */
@@ -76,9 +76,47 @@
 .paused .sprite,.paused .gesture,.paused .sprite-z,.paused .particle{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){.look .gesture,.look-left .gesture{transform:none}}
 
-.curious-left .gesture { --tilt: -5deg; }
-.curious-right .gesture { --tilt: 5deg; }
-.curious-left .gesture, .curious-right .gesture { animation: curious-tilt 1.3s ease-in-out; }
+.curious-left .gesture { --tilt: -3deg; }
+.curious-right .gesture { --tilt: 3deg; }
+.curious-left .sprite, .curious-right .sprite {
+  animation: none;
+  clip-path: inset(119px 0 0);
+}
+.curious-left .gesture::before, .curious-right .gesture::before,
+.tail-swish .gesture::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--pet-atlas) 0 0 / 768px 960px no-repeat;
+  image-rendering: pixelated;
+}
+.curious-left .gesture::before, .curious-right .gesture::before {
+  clip-path: inset(0 0 65px);
+  transform-origin: 82px 113px;
+  animation: curious-tilt 1.3s ease-in-out;
+}
+.tail-swish .sprite {
+  animation: none;
+  clip-path: polygon(0 0, 100% 0, 100% 114px, 136px 114px, 136px 100%, 0 100%);
+}
+.tail-swish .gesture::before {
+  clip-path: inset(114px 0 0 134px);
+  transform-origin: 135px 155px;
+  animation: idle-tail-swish 1.45s ease-in-out;
+}
+.grooming .sprite { animation: groom-paws 2.1s step-end; }
+.yawning .sprite { animation: yawn-face 1.65s step-end; }
+.yawning .gesture::after {
+  content: '';
+  position: absolute;
+  left: 77px;
+  top: 101px;
+  width: 9px;
+  height: 9px;
+  background: #914e47;
+  clip-path: polygon(22% 0, 78% 0, 100% 33%, 100% 67%, 78% 100%, 22% 100%, 0 67%, 0 33%);
+  animation: yawn-mouth 1.65s step-end both;
+}
 .waking .gesture { animation: wake-stretch 1.25s ease-in-out; }
 .pet-nuzzle .gesture { animation: pet-nuzzle .85s ease-in-out; }
 .pet-hop .gesture { animation: pet-hop .65s ease-in-out; }
@@ -86,6 +124,25 @@
 
 @keyframes curious-tilt {
   35%, 65% { transform: rotate(var(--tilt)); }
+}
+@keyframes idle-tail-swish {
+  30% { transform: rotate(-7deg); }
+  65% { transform: rotate(4deg); }
+}
+@keyframes groom-paws {
+  0%, 90%, 100% { background-position: 0 0; }
+  12%, 45% { background-position: -192px -768px; }
+  30%, 63% { background-position: 0 -768px; }
+}
+@keyframes yawn-face {
+  0%, 85%, 100% { background-position: 0 0; }
+  18%, 75% { background-position: -192px -192px; }
+  35% { background-position: -384px -192px; }
+}
+@keyframes yawn-mouth {
+  0%, 75%, 100% { opacity: 0; }
+  18% { opacity: 1; transform: scaleY(.4); }
+  35% { opacity: 1; transform: none; }
 }
 @keyframes wake-stretch {
   35% { transform: scale(1.05, .94); }

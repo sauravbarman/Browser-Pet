@@ -1,148 +1,7 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
-const { once } = require('node:events');
-const { existsSync } = require('node:fs');
-const { mkdtemp, rm } = require('node:fs/promises');
-const { createServer } = require('node:http');
-const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
 const { test } = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-
-const browser = [
-  process.env.LOVEBUG_TEST_BROWSER,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium'
-].find(file => file && existsSync(file));
-
-function connect(chrome) {
-  const pending = new Map();
-  let nextId = 0;
-  let buffer = '';
-  chrome.stdio[4].setEncoding('utf8');
-  chrome.stdio[4].on('data', chunk => {
-    buffer += chunk;
-    let end;
-    while ((end = buffer.indexOf('\0')) !== -1) {
-      const message = JSON.parse(buffer.slice(0, end));
-      buffer = buffer.slice(end + 1);
-      const request = pending.get(message.id);
-      if (!request) continue;
-      pending.delete(message.id);
-      if (message.error) request.reject(new Error(message.error.message));
-      else request.resolve(message.result);
-    }
-  });
-  function disconnect(error) {
-    for (const request of pending.values()) request.reject(error);
-    pending.clear();
-  }
-  chrome.once('error', disconnect);
-  chrome.once('exit', () => disconnect(new Error('Chrome exited')));
-  return (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-    const id = ++nextId;
-    pending.set(id, { resolve, reject });
-    chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0', error => {
-      if (!error) return;
-      pending.delete(id);
-      reject(error);
-    });
-  });
-}
-
-async function waitFor(check, description) {
-  const deadline = Date.now() + 5000;
-  do {
-    const value = await check();
-    if (value) return value;
-    await delay(50);
-  } while (Date.now() < deadline);
-  assert.fail('Timed out waiting for ' + description);
-}
-
-async function localPage(t) {
-  assert.ok(browser, 'Install Chrome or set LOVEBUG_TEST_BROWSER to its executable.');
-  const server = createServer((_req, res) => {
-    res.setHeader('Content-Type', 'text/html');
-    res.end('<!doctype html><title>Lovebug smoke test</title><h1>Ordinary webpage</h1>' +
-      '<textarea aria-label="Draft"></textarea><input type="checkbox" aria-label="Example checkbox">' +
-      '<div contenteditable="true" role="textbox" aria-label="Editor">Draft</div><video muted></video>');
-  });
-  t.after(() => server.close());
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return 'http://127.0.0.1:' + server.address().port;
-}
-
-async function openChrome(profile) {
-  const chrome = spawn(browser, [
-    '--headless', '--no-first-run', '--no-default-browser-check', '--disable-gpu',
-    '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding', '--enable-unsafe-extension-debugging',
-    '--remote-debugging-pipe', '--user-data-dir=' + profile.path,
-    ...(process.platform === 'linux' ? ['--no-sandbox'] : [])
-  ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-  const closed = new Promise(resolve => chrome.once('close', resolve));
-  profile.stop = async () => {
-    chrome.kill();
-    await closed;
-  };
-  const call = connect(chrome);
-  const { id } = await call('Extensions.loadUnpacked', { path: resolve(__dirname, '..') });
-
-  async function openTab(url) {
-    const { targetId } = await call('Target.createTarget', { url });
-    const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
-    return { targetId, sessionId };
-  }
-  async function evaluate(tab, expression, userGesture = false) {
-    const response = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture }, tab.sessionId);
-    assert.ok(!response.exceptionDetails, response.exceptionDetails?.exception?.description);
-    return response.result.value;
-  }
-  async function petShadow(page) {
-    const { root } = await call('DOM.getDocument', { depth: -1, pierce: true }, page.sessionId);
-    const html = root.children?.find(node => node.localName === 'html');
-    const pet = html?.children?.find(node => node.localName === 'little-lovebug');
-    return pet?.shadowRoots?.[0];
-  }
-  async function nodeInPet(page, selector) {
-    const shadow = await petShadow(page);
-    if (!shadow) return 0;
-    const { nodeId } = await call('DOM.querySelector', { nodeId: shadow.nodeId, selector }, page.sessionId);
-    return nodeId;
-  }
-  async function pet(page, functionDeclaration, ...args) {
-    const shadow = await waitFor(() => petShadow(page), 'kitten on the webpage');
-    const { object } = await call('DOM.resolveNode', { backendNodeId: shadow.backendNodeId }, page.sessionId);
-    const response = await call('Runtime.callFunctionOn', {
-      objectId: object.objectId, functionDeclaration, returnByValue: true,
-      arguments: args.map(value => ({ value }))
-    }, page.sessionId);
-    assert.ok(!response.exceptionDetails, response.exceptionDetails?.exception?.description);
-    return response.result.value;
-  }
-  const popup = await openTab('chrome-extension://' + id + '/popup.html');
-  await waitFor(() => evaluate(popup, '!!document.getElementById("btnToyNow") && !!chrome.storage'), 'popup initialization');
-  return {
-    call, popup, openTab, evaluate, petShadow, nodeInPet, pet,
-    async close() {
-      await call('Browser.close').catch(() => {});
-      await closed;
-    }
-  };
-}
-
-async function disposableProfile(t) {
-  const profile = { path: await mkdtemp(join(tmpdir(), 'lovebug-popup-')) };
-  t.after(async () => {
-    await profile.stop?.();
-    await rm(profile.path, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
-  });
-  return profile;
-}
+const { localPage, openChrome, disposableProfile, waitFor } = require('./chrome-fixture.cjs');
 
 test('Unpacked Chrome extension acknowledges repeat popup actions and reports blocked actions', { timeout: 30000 }, async t => {
   const url = await localPage(t);
@@ -279,11 +138,14 @@ test('Unpacked Chrome preserves dragged position, care and explicit sleep and hi
   await waitFor(() => chrome.nodeInPet(second, '.meter span[style*="93%"]'), 'Feed happiness in the second tab');
   await care(chrome, second, 'Sleep');
   await waitFor(() => chrome.nodeInPet(first, '.anchor.sleeping'), 'sleep in both tabs');
+  await chrome.evaluate(chrome.popup, 'document.querySelector("#activity").value="calm"; document.querySelector("#activity").dispatchEvent(new Event("change"))');
+  await waitFor(async () => (await stored(chrome, ['activity'])).activity === 'calm', 'Calm preset in storage');
   await chrome.evaluate(chrome.popup, 'document.querySelector("#visible").click()');
   await waitFor(async () => (await stored(chrome, ['hidden'])).hidden, 'explicit hide in storage');
   await chrome.close();
 
   chrome = await openChrome(profile);
+  await waitFor(() => chrome.evaluate(chrome.popup, 'document.querySelector("#activity").value === "calm"'), 'Calm preset after restart');
   const reopened = await visit(chrome, url, 1100, 800);
   await chrome.call('Target.activateTarget', { targetId: reopened.targetId });
   await waitFor(() => chrome.nodeInPet(reopened, '.anchor.sleeping .meter span[style*="93%"]'), 'persisted sleep and happiness after restart');
@@ -298,6 +160,48 @@ test('Unpacked Chrome preserves dragged position, care and explicit sleep and hi
 function hasDisplay(chrome, page, display) {
   return chrome.evaluate(page, 'document.querySelector("little-lovebug") && getComputedStyle(document.querySelector("little-lovebug")).display === ' + JSON.stringify(display));
 }
+
+test('Unpacked Chrome recovers from a remote yarn interruption and a nap deadline during drag', { timeout: 30000 }, async t => {
+  const url = await localPage(t);
+  const chrome = await openChrome(await disposableProfile(t));
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({surpriseGifts:false,position:{x:.5,y:.8}})');
+  const page = await visit(chrome, url, 1200, 800, 'no-preference');
+  await chrome.call('Target.activateTarget', { targetId: page.targetId });
+  await waitFor(() => hasDisplay(chrome, page, 'block'), 'foreground kitten');
+  await chrome.evaluate(chrome.popup, 'document.querySelector("#btnToyNow").click()');
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.walking'), 'yarn chase walk');
+
+  async function drag(tab, dx, dy, release = true) {
+    const point = await chrome.pet(tab, function () {
+      const rect = this.querySelector('.kitten').getBoundingClientRect();
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    }.toString());
+    const destination = { x: point.x + dx, y: point.y + dy };
+    await chrome.call('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', buttons: 1, clickCount: 1 }, tab.sessionId);
+    await chrome.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...destination, buttons: 1 }, tab.sessionId);
+    const up = () => chrome.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...destination, button: 'left', clickCount: 1 }, tab.sessionId);
+    if (release) await up();
+    return up;
+  }
+
+  // A real second-tab drag is covered by the restart test. This storage event stands in for
+  // its write without switching focus, so the visibility handler cannot mask the bug.
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({position:{x:.2,y:.65,writer:"second-tab"}})');
+  await waitFor(() => positionInTab(chrome, page, { x: .2, y: .65 }), 'incoming position');
+  await waitFor(async () => !(await chrome.nodeInPet(page, '.toy-yarn-fixed')), 'interrupted yarn to be removed');
+
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({sleeping:true,wakeAt:Date.now()+1000})');
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'timed nap');
+  const release = await drag(page, 0, 0, false);
+  await delay(1150);
+  assert.equal((await stored(chrome, ['sleeping'])).sleeping, true, 'The kitten waits for the held pointer');
+  // Suppress the click so it cannot wake the kitten and hide a failed deadline retry.
+  await chrome.pet(page, function () {
+    this.querySelector('.kitten').addEventListener('click', event => event.stopImmediatePropagation(), { capture: true, once: true });
+  }.toString());
+  await release();
+  await waitFor(async () => !(await stored(chrome, ['sleeping'])).sleeping, 'automatic wake after releasing the pointer');
+});
 
 test('Unpacked Chrome hides only the local kitten during editing and fullscreen video', { timeout: 30000 }, async t => {
   const url = await localPage(t);
@@ -348,9 +252,9 @@ test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch w
   await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({surpriseGifts:false})');
   const page = await visit(chrome, url, 1000, 700, 'no-preference');
   await chrome.call('Target.activateTarget', { targetId: page.targetId });
-  const pose = () => chrome.pet(page, function () {
-    return getComputedStyle(this.querySelector('.gesture')).animationName;
-  }.toString());
+  const pose = (pseudo = null) => chrome.pet(page, function (pseudo) {
+    return getComputedStyle(this.querySelector('.gesture'), pseudo).animationName;
+  }.toString(), pseudo);
   const quickPet = () => chrome.pet(page, function () {
     this.querySelector('.kitten').dispatchEvent(new MouseEvent('dblclick'));
     return this.querySelector('.reaction').textContent;
@@ -358,7 +262,7 @@ test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch w
   await chrome.pet(page, function () {
     this.querySelector('.kitten').dispatchEvent(new PointerEvent('pointerenter'));
   }.toString());
-  assert.equal(await pose(), 'curious-tilt');
+  assert.equal(await pose('::before'), 'curious-tilt');
   const firstPet = await quickPet();
   const firstGesture = await pose();
   const secondPet = await quickPet();
@@ -387,4 +291,111 @@ test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch w
   await care(chrome, page, 'Sleep');
   await chrome.pet(page, function () { this.querySelector('.kitten').click(); }.toString());
   assert.equal(await pose(), 'none', 'Reduced motion suppresses the wake stretch');
+});
+
+test('Unpacked Chrome uses real preset timings, defaults legacy data and recovers dropped callbacks', { timeout: 90000 }, async t => {
+  const url = await localPage(t);
+  const chrome = await openChrome(await disposableProfile(t));
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({happiness:91,surpriseGifts:false})');
+  assert.deepEqual(await stored(chrome, ['activity', 'happiness']), { happiness: 91 });
+  assert.equal(await chrome.evaluate(chrome.popup, 'document.querySelector("#activity").value'), 'normal');
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({activity:"old-unknown-value"})');
+  await waitFor(() => chrome.evaluate(chrome.popup, 'document.querySelector("#activity").value === "normal"'), 'legacy activity fallback');
+  const popupRoot = await chrome.call('DOM.getDocument', {}, chrome.popup.sessionId);
+  const select = await chrome.call('DOM.querySelector', { nodeId: popupRoot.root.nodeId, selector: '#activity' }, chrome.popup.sessionId);
+  const { nodes } = await chrome.call('Accessibility.getPartialAXTree', { nodeId: select.nodeId }, chrome.popup.sessionId);
+  assert.equal(nodes.find(node => node.role?.value === 'combobox')?.name.value, 'Activity');
+
+  const page = await chrome.openTab('about:blank');
+  const cdp = (method, params) => chrome.call(method, params, page.sessionId);
+  let extensionContext;
+  chrome.call.onEvent(event => {
+    if (event.sessionId !== page.sessionId || event.method !== 'Runtime.executionContextCreated') return;
+    if (event.params.context.name === 'Little Lovebug') extensionContext = event.params.context.id;
+  });
+  await cdp('Runtime.enable');
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await chrome.call('Target.activateTarget', { targetId: page.targetId });
+  await cdp('Page.navigate', { url });
+  await waitFor(() => extensionContext, 'extension context for the real scheduler');
+  await chrome.pet(page, function () {
+    const anchor = this.querySelector('.anchor');
+    window.idleStarts = [];
+    window.idleTestReady = performance.now();
+    let previous;
+    new MutationObserver(() => {
+      const action = [...anchor.classList].find(name => /^(grooming|yawning|tail-swish|curious-)/.test(name));
+      if (action && action !== previous) window.idleStarts.push({ action, at: performance.now() });
+      previous = action;
+    }).observe(anchor, { attributes: true, attributeFilter: ['class'] });
+  }.toString());
+
+  const samples = () => chrome.evaluate(page, 'window.idleStarts');
+  async function waitForPose(index, start, min, max, label) {
+    const first = await waitFor(async () => (await samples())[index], label + ' idle pose', max + 3500);
+    assert.ok(first.at - start >= min && first.at - start <= max,
+      label + ' first pose delay was ' + Math.round(first.at - start) + ' ms');
+  }
+  async function changeActivity(value) {
+    await waitFor(async () => !(await chrome.nodeInPet(page, '.anchor:is(.grooming,.yawning,.tail-swish,.curious-left,.curious-right)')), 'previous gesture to finish');
+    const before = (await samples()).length;
+    const start = await chrome.evaluate(page, 'performance.now()');
+    await chrome.evaluate(chrome.popup, '(() => {const select=document.querySelector("#activity"); select.value=' +
+      JSON.stringify(value) + '; select.dispatchEvent(new Event("change"));})()');
+    await waitFor(async () => (await stored(chrome, ['activity'])).activity === value, 'saved ' + value);
+    return { before, start };
+  }
+
+  async function dropCallback(method, name) {
+    const injection = await cdp('Runtime.evaluate', {
+      contextId: extensionContext,
+      expression: '(' + function (method, name) {
+        if (typeof harness !== 'undefined') throw new Error('Unexpected harness');
+        const original = window[method];
+        window[method] = function (callback, ...args) {
+          if (callback?.name === name) {
+            window.testDroppedCallback = name;
+            window[method] = original;
+            return 0;
+          }
+          return original.call(this, callback, ...args);
+        };
+        return true;
+      }.toString() + ')(' + JSON.stringify(method) + ',' + JSON.stringify(name) + ')',
+      returnByValue: true
+    });
+    assert.equal(injection.result.value, true);
+  }
+  async function droppedCallback() {
+    const result = await cdp('Runtime.evaluate', { contextId: extensionContext, expression: 'window.testDroppedCallback', returnByValue: true });
+    return result.result.value;
+  }
+
+  const ready = await chrome.evaluate(page, 'window.idleTestReady');
+  await waitForPose(0, ready, 7000, 15500, 'Normal');
+  await dropCallback('setTimeout', 'runIdle');
+  const playful = await changeActivity('playful');
+  await waitForPose(playful.before, playful.start, 4500, 11500, 'Playful with its first idle timer dropped');
+  assert.equal(await droppedCallback(), 'runIdle');
+  await dropCallback('setTimeout', 'clearPose');
+  const calm = await changeActivity('calm');
+  await waitForPose(calm.before, calm.start, 15500, 25500, 'Calm');
+  await waitFor(async () => !(await chrome.nodeInPet(page, '.anchor:is(.grooming,.yawning,.tail-swish,.curious-left,.curious-right)')), 'watchdog to release the pose without its timer');
+  assert.equal(await droppedCallback(), 'clearPose');
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const reduced = await changeActivity('playful');
+  await delay(9300);
+  assert.equal((await samples()).length, reduced.before, 'Reduced motion suppresses even the Playful idle gestures');
+
+  await changeActivity('calm');
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({position:{x:0,y:.8}})');
+  await waitFor(() => positionInTab(chrome, page, { x: 0, y: .8 }), 'kitten at the peekaboo edge');
+  await dropCallback('requestAnimationFrame', 'frameOut');
+  await chrome.evaluate(chrome.popup, 'document.querySelector("#btnPeekNow").click()');
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.walking'), 'stalled peekaboo walk');
+  assert.equal(await droppedCallback(), 'frameOut');
+  await waitFor(async () => !(await chrome.nodeInPet(page, '.anchor.walking')), 'watchdog to release peekaboo without its frame', 14000);
+  await chrome.evaluate(chrome.popup, 'document.querySelector("#btnToyNow").click()');
+  await waitFor(() => chrome.nodeInPet(page, '.toy-yarn-fixed'), 'manual toy after watchdog recovery in Calm');
 });

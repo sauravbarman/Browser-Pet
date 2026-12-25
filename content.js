@@ -3,12 +3,18 @@
   if (globalThis.__littleLovebug) return;
   globalThis.__littleLovebug = true;
   const PET_SIZE = 192; // Sprite cell; the visible sitting kitten is about 160px tall.
+  const activityPresets = {
+    calm: { gap: [16000, 24000], outingEvery: 0, noteAfter: 150000 },
+    normal: { gap: [8000, 14000], outingEvery: 5, noteAfter: 90000 },
+    playful: { gap: [5000, 9000], outingEvery: 3, noteAfter: 60000 }
+  };
   const defaults = {
     name: 'Lovebug',
     happiness: 80,
     hidden: false,
     sleeping: false,
     wakeAt: null,
+    activity: 'normal',
     position: null,
     surpriseGifts: true,
     giftFrequency: 'normal',
@@ -25,7 +31,10 @@
   ];
   let bubbleTimer, reactionTimer, idleTimer, lastMessage = globalThis.harness ? Date.now() : (Date.now() - 30000), previousRandomMessage, idleCount = 0;
   let actionButtons = {}, clickTimer = null;
-  let toyTimer = null, toyCleanup = null, lastToyKind = null, toyCount = 0;
+  let toyCleanup = null, lastToyKind = null;
+  let toyUntil = 0, walkUntil = 0, poseUntil = 0, reactionUntil = 0, bubbleUntil = 0;
+  let idleDue = 0, nextNap = Date.now() + 120000, nextOutingIsToy = false;
+  let idleGestures = [];
   let quietReason = null;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   // Identify our own position notifications so a delayed storage echo cannot
@@ -37,14 +46,13 @@
   const SLEEP_POSES = ['curled', 'side', 'face', 'belly'];
   const SLEEP_POSE_WEIGHTS = [40, 30, 20, 10]; // %
 
-  function scheduleAutoWake() {
+  function scheduleAutoWake(retryDelay = 0) {
     clearTimeout(autoWakeTimer);
     if (!state.sleeping || state.wakeAt === null || isResting()) return;
     autoWakeTimer = setTimeout(() => {
-      if (state.sleeping && !isResting() && !dragging && panel.hidden) {
-        wakePet();
-      }
-    }, Math.max(0, state.wakeAt - Date.now()));
+      if (state.sleeping && !isResting() && !dragging && panel.hidden && Date.now() >= state.wakeAt) wakePet();
+      else scheduleAutoWake(250);
+    }, Math.min(24000, Math.max(retryDelay, state.wakeAt - Date.now())));
   }
 
   function pickSleepPose() {
@@ -122,6 +130,7 @@
       hidden: data.hidden === true,
       sleeping: data.sleeping === true,
       wakeAt: data.sleeping === true && Number.isFinite(data.wakeAt) ? data.wakeAt : null,
+      activity: Object.hasOwn(activityPresets, data.activity) ? data.activity : defaults.activity,
       position: data.position && Number.isFinite(data.position.x) && Number.isFinite(data.position.y) ? { x: data.position.x, y: data.position.y } : null,
       surpriseGifts: data.surpriseGifts !== false,
       giftFrequency: ['rare', 'normal', 'frequent'].includes(data.giftFrequency) ? data.giftFrequency : 'normal',
@@ -258,7 +267,9 @@
   function say(text) {
     if (isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || activePose || reactionKind || peekaboo || currentGift) return false;
     bubble.textContent = text; bubble.hidden = false; position();
-    clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { bubble.hidden = true; }, globalThis.harness ? 7000 : 4500);
+    const duration = globalThis.harness ? 7000 : 4500;
+    bubbleUntil = Date.now() + duration;
+    clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { bubble.hidden = true; }, duration);
     return true;
   }
   globalThis.__lovebugSay = say;
@@ -283,12 +294,14 @@
       symbols = petReaction.symbols;
     }
     for (const symbol of symbols) reaction.append(el('span', 'particle', symbol));
+    reactionUntil = Date.now() + 3200;
     reactionTimer = setTimeout(endReaction, 3200);
   }
   function pose(cls, duration) {
     if (!canIdle()) return false;
     activePose = cls;
     anchor.classList.add(cls);
+    poseUntil = Date.now() + duration;
     poseTimer = setTimeout(clearPose, duration);
     return true;
   }
@@ -306,10 +319,14 @@
     if (activePose) anchor.classList.remove(activePose);
     activePose = null;
   }
-  function cancelToy() {
+  function cancelToy(persist = true) {
     if (!toyCleanup) return;
     const fn = toyCleanup; toyCleanup = null;
-    fn();
+    fn(persist);
+  }
+  function trackToy(cleanup) {
+    toyCleanup = cleanup;
+    toyUntil = Date.now() + 22000;
   }
   function canIdle() {
     return !isResting() && !state.sleeping && !motion.matches &&
@@ -384,15 +401,15 @@
     const timers = [];
     function t(fn, ms) { const id = setTimeout(fn, ms); timers.push(id); return id; }
 
-    function cleanup() {
+    function cleanup(persist = true) {
       if (done) return;
       done = true;
       timers.forEach(clearTimeout);
       clearPose();
-      if (walking) stopWalk();
+      if (walking) stopWalk(persist);
       if (ball.isConnected) ball.remove();
     }
-    toyCleanup = cleanup;
+    trackToy(cleanup);
 
     // ── Helper: smoothly walk cat toward a target X over `dur` ms ──
     // In the test harness there is no RAF advancement during setTimeout chains,
@@ -415,13 +432,14 @@
       }
 
       walking = true;
+      walkUntil = Date.now() + Math.max(dur, 1200) + 1000;
       anchor.classList.add('walking');
       anchor.classList.toggle('facing-left', dir < 0);
       const generation = ++walkGeneration;
       const started = performance.now();
 
       function frame(now) {
-        if (!toyCleanup || generation !== walkGeneration) { if (walking) stopWalk(false); return; }
+        if (!toyCleanup || generation !== walkGeneration) return;
         const p = Math.min(1, (now - started) / (dur || 1200));
         catX = startX + (clampedTarget - startX) * p;
         rememberPixels(catX, parseFloat(anchor.style.top));
@@ -612,11 +630,11 @@
       if (bf.isConnected) bf.remove();
     }, 3800 + Math.random() * 400);
 
-    toyCleanup = () => {
+    trackToy(() => {
       if (done) return; done = true;
       timers.forEach(clearTimeout); clearPose();
       if (bf.isConnected) bf.remove();
-    };
+    });
   }
 
   function playHeart() {
@@ -674,11 +692,11 @@
       if (heart.isConnected) heart.remove();
     }, 3300);
 
-    toyCleanup = () => {
+    trackToy(() => {
       if (done) return; done = true;
       timers.forEach(clearTimeout); clearPose();
       if (heart.isConnected) heart.remove();
-    };
+    });
   }
 
   function tryStartToy(preferredKind) {
@@ -786,6 +804,7 @@
       targetX,
       edge,
       phase: 'out',
+      until: Date.now() + 10500,
       timers: []
     };
 
@@ -933,7 +952,7 @@
     return (3 + Math.random() * 3) * 60 * 1000; // 3-6 min
   }
   let giftCooldown = getGiftInterval(defaults.giftFrequency);
-  let lastGiftTime = globalThis.harness ? Date.now() : 0;
+  let lastGiftTime = Date.now();
   let lastGiftKind = null;
 
   function shouldGift() {
@@ -1070,6 +1089,7 @@
 
     const giftRecord = {
       kind,
+      until: Date.now() + 22000,
       timers,
       element: null,
       particles: [],
@@ -1310,14 +1330,73 @@
     return 'Your kitten is busy. Try again in a moment.';
   }
 
-  function schedule() {
+  const quietGestures = [['grooming', 2100], ['yawning', 1650], ['tail-swish', 1450], ['curious', 1300]];
+  let lastIdleGesture = null;
+  function idleGesture() {
+    if (!idleGestures.length) idleGestures = [...quietGestures];
+    const choices = idleGestures.filter(([name]) => name !== lastIdleGesture);
+    const gesture = choices[Math.floor(Math.random() * choices.length)];
+    idleGestures.splice(idleGestures.indexOf(gesture), 1);
+    const [name, duration] = gesture;
+    lastIdleGesture = name;
+    if (name === 'curious') curiousLook();
+    else pose(name, duration);
+  }
+
+  function recoverActivities(now) {
+    if (peekaboo && now >= peekaboo.until) cancelPeekaboo(true);
+    if (toyCleanup && (now >= toyUntil || (walking && now >= walkUntil))) cancelToy();
+    if (walking && !peekaboo && !toyCleanup && now >= walkUntil) stopWalk();
+    if (currentGift && now >= currentGift.until) cancelGift();
+    if (activePose && !toyCleanup && !currentGift && !peekaboo && now >= poseUntil) clearPose();
+    if (reactionKind && now >= reactionUntil) endReaction();
+    if (!bubble.hidden && !currentGift && now >= bubbleUntil) bubble.hidden = true;
+    if (state.sleeping && state.wakeAt !== null && now >= state.wakeAt && !dragging && panel.hidden) wakePet();
+  }
+
+  function runIdle() {
+    const now = Date.now();
+    const preset = activityPresets[state.activity];
+    let retry = false;
+    if (!isResting()) {
+      recoverActivities(now);
+      if (shouldGift()) {
+        tryStartGift();
+      } else if (canIdle()) {
+        idleCount++;
+        if (now >= nextNap) {
+          nextNap = now + 130000 + Math.random() * 20000;
+          save({ sleeping: true, wakeAt: now + 12000 + Math.random() * 5000 });
+        } else if (preset.outingEvery && idleCount % preset.outingEvery === 0) {
+          if (nextOutingIsToy && shouldPeekaboo()) tryStartPeekaboo();
+          else if (nextOutingIsToy) tryStartToy();
+          else walk();
+          nextOutingIsToy = !nextOutingIsToy;
+        } else {
+          const message = now - lastMessage >= preset.noteAfter && Math.random() < .3 ? randomMessage() : undefined;
+          if (message !== undefined && say(message)) {
+            previousRandomMessage = message;
+            lastMessage = now;
+          } else idleGesture();
+        }
+      } else retry = !state.sleeping && !motion.matches;
+    }
+    schedule(retry);
+  }
+
+  function schedule(retry = false) {
     clearTimeout(idleTimer);
+    if (!globalThis.harness) {
+      const [min, max] = activityPresets[state.activity].gap;
+      const delay = retry ? 2000 : min + Math.random() * (max - min);
+      idleDue = Date.now() + delay;
+      idleTimer = setTimeout(runIdle, delay);
+      return;
+    }
     idleTimer = setTimeout(() => {
       if (!isResting()) {
         // Offer a note before selecting a pose; a visible bubble then blocks walking.
-        const noteCooldown = globalThis.harness ? 180000 : 45000;
-        const noteChance = globalThis.harness ? .14 : .35;
-        if (Date.now() - lastMessage > noteCooldown && Math.random() < noteChance) {
+        if (Date.now() - lastMessage > 180000 && Math.random() < .14) {
           const message = randomMessage();
           if (message !== undefined && say(message)) { previousRandomMessage = message; lastMessage = Date.now(); }
         }
@@ -1326,43 +1405,16 @@
         } else if (canIdle()) {
           idleCount++;
           const n = Math.random();
-          if (globalThis.harness) {
-            // Choose one action per tick; a periodic walk must not overlap a pose.
-            if (idleCount % 6 === 0 && idleCount % 18 !== 0) walk();
-            else if (idleCount % 18 === 0) { toyCount++; tryStartToy(); }
-            else if (shouldPeekaboo()) tryStartPeekaboo();
-            else if (n < .42) pose('blink', 650);
-            else if (n < .62) curiousLook();
-            else if (n < .78) pose('twitch', 600);
-            else if (n < .9) pose('stretch', 1900);
-            else if (n < .98) walk();
-            else save({ sleeping: true });
-          } else {
-            // In real browser: lively, engaging mix of toys, walks, poses, and peekaboo
-            if (shouldPeekaboo()) {
-              tryStartPeekaboo();
-            } else if (toyCount === 0 || idleCount % 4 === 0) {
-              toyCount++;
-              tryStartToy();
-            } else if (idleCount % 3 === 0) {
-              walk();
-            } else if (n < .22) {
-              pose('blink', 650);
-            } else if (n < .42) {
-              curiousLook();
-            } else if (n < .60) {
-              pose('twitch', 600);
-            } else if (n < .76) {
-              pose('stretch', 1900);
-            } else if (n < .90) {
-              toyCount++;
-              tryStartToy();
-            } else if (n < .97) {
-              walk();
-            } else {
-              save({ sleeping: true, wakeAt: Date.now() + 16000 + Math.random() * 8000 });
-            }
-          }
+          // Keep the simulated timer scenarios deterministic.
+          if (idleCount % 6 === 0 && idleCount % 18 !== 0) walk();
+          else if (idleCount % 18 === 0) tryStartToy();
+          else if (shouldPeekaboo()) tryStartPeekaboo();
+          else if (n < .42) pose('blink', 650);
+          else if (n < .62) curiousLook();
+          else if (n < .78) pose('twitch', 600);
+          else if (n < .9) pose('stretch', 1900);
+          else if (n < .98) walk();
+          else save({ sleeping: true });
         }
       }
       schedule();
@@ -1379,6 +1431,8 @@
     const target = Math.max(0, Math.min(max, x + direction * stride));
     const started = performance.now();
     const duration = globalThis.harness ? 1700 : Math.round((Math.abs(target - x) / 65) * 1100);
+    walkUntil = Date.now() + (duration || 1700) + 1000;
+    if (target === x) { stopWalk(); return idleGesture(); }
     function frame(now) {
       if (generation !== walkGeneration || !walking) return;
       if (isResting() || state.sleeping || motion.matches || !panel.hidden || dragging || activePose || reactionKind) { stopWalk(); return; }
@@ -1405,6 +1459,7 @@
     sprite.style.backgroundImage = 'url("' + spriteUrl + '")';
     const sleepZ = el('span', 'sprite-z', 'z Z'); sleepZ.setAttribute('aria-hidden', 'true');
     const gesture = el('span', 'gesture'); gesture.append(sprite);
+    gesture.style.setProperty('--pet-atlas', sprite.style.backgroundImage);
 
     // Sleep pose overlay elements (always present, shown/hidden via CSS)
     const sleepPawOverlay = el('div', 'sleep-paw-overlay');
@@ -1444,6 +1499,7 @@
     const food = el('div', 'food', '● ● ●'); food.setAttribute('aria-hidden', 'true'); kitten.append(food);
     anchor.append(kitten, panel, bubble, reaction); root.append(anchor);
     try { state = clean(await chrome.storage.local.get(defaults)); } catch { /* defaults */ }
+    if (state.giftFrequency !== defaults.giftFrequency) giftCooldown = getGiftInterval(state.giftFrequency);
     document.documentElement.append(host); syncQuiet(); render();
     kitten.addEventListener('pointerenter', curiousLook);
     kitten.addEventListener('pointerdown', e => {
@@ -1526,17 +1582,30 @@
       // A local drag owns its live position until release; unrelated tab updates
       // may still update name, happiness and visibility without moving the kitten.
       if (dragging || patch.position?.writer === positionWriter) delete patch.position;
-      else if ('position' in patch) stopWalk(false);
+      else if ('position' in patch) {
+        cancelPeekaboo(false); cancelToy(false); stopWalk(false);
+      }
       if (patch.hidden || patch.sleeping || patch.surpriseGifts === false) { stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift(); }
+      const previousActivity = state.activity;
+      const previousGiftFrequency = state.giftFrequency;
       state = clean({ ...state, ...patch }); render();
+      if (state.giftFrequency !== previousGiftFrequency) giftCooldown = getGiftInterval(state.giftFrequency);
+      if (state.activity !== previousActivity) { idleCount = 0; schedule(); }
     });
     chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       if (message?.type !== 'lovebug:quick-action' || !['toy', 'gift', 'peekaboo'].includes(message.action)) return;
       respond({ status: startQuickAction(message.action, message.toyKind || 'yarn') });
     });
     schedule();
-    // A slow health check restores the overlay if a dynamic site replaces its root content.
-    setInterval(() => { if (!host.isConnected && document.documentElement) document.documentElement.append(host); }, 10000);
+    // Recover stalled transitions or a dropped idle timer without requiring input.
+    setInterval(() => {
+      if (document.hidden) return;
+      if (!host.isConnected && document.documentElement) document.documentElement.append(host);
+      if (globalThis.harness || isResting()) return;
+      const now = Date.now();
+      if (now >= idleDue) runIdle();
+      else recoverActivities(now);
+    }, 2000);
   }
   init().catch(error => { console.warn('Little Lovebug could not start:', error.message); globalThis.__littleLovebug = false; });
 })();

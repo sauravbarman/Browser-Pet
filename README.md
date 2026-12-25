@@ -41,7 +41,8 @@ Everything runs completely locally within your browser. There are **zero trackin
 | 🔄 **Cross-Tab Synchronization** | Name, happiness, sleep state, and visibility stay synchronized across all open Chrome tabs via Chrome's local extension storage. |
 | ♿ **Accessibility & Motion** | Respects operating system reduced-motion settings, uses isolated closed Shadow DOM, and supports full keyboard navigation (`Tab`, `Enter`, `Escape`). |
 | **Quiet Mode** | Temporarily tucks Lovebug away in the current tab during full screen or while an editable text field has focus. She returns when you leave full screen or the field, subject to your Show setting. |
-| **Personality** | Curious little tilts when she's idle or you hover over her, a stretch after waking, and three quick-pet reactions that avoid immediate repeats. |
+| **Personality** | Paw grooming, yawns, tail swishes, and curious head tilts while idle. She stretches after waking and varies her quick-pet reactions. |
+| **Activity** | Choose Calm, Normal, or Playful in the popup. The preset follows you across tabs and browser restarts. |
 
 ---
 
@@ -80,6 +81,7 @@ Everything runs completely locally within your browser. There are **zero trackin
 * **Sleep / Wake up**: Sleep keeps her napping until you wake her. Her occasional automatic naps end on their own.
 * **Rename**: Give your companion a custom name (up to 30 characters; defaults to *Lovebug*).
 * **Hide / Show**: Hide the kitten across open tabs from the menu. Click the toolbar popup and toggle **Show my kitten** to bring her back.
+* **Activity**: Calm favors short gestures every 16–24 seconds with no automatic walks or toys. Normal is the default at 8–14 seconds between activity opportunities. Playful checks in every 5–9 seconds and goes on more outings. These intervals apply when the kitten is visible and free to act. Gifts follow their own setting, and manual actions work in every preset.
 
 ---
 
@@ -117,6 +119,9 @@ The tests verify:
 - Surprise gifts and edge peekaboo.
 - Repeat popup actions, full-screen video, and text focus using the unpacked extension.
 - Position, happiness, sleep, and visibility across tabs and a full restart using a disposable Chrome profile.
+- Production activity timing, reduced motion, and recovery from interrupted actions and a dropped timer.
+
+To observe an unattended foreground tab for ten real minutes in a disposable Chrome profile, run `node tests/observe-idle.cjs`. Set `LOVEBUG_IDLE_REPORT` to a file path to save the full timeline.
 
 Set `LOVEBUG_TEST_BROWSER` to the full Chrome executable path if Chrome is installed in a custom location. GitHub Actions runs the same suite on pushes and pull requests.
 
