@@ -125,6 +125,7 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
   await setState({ surpriseGifts: false });
   await call('Target.activateTarget', { targetId: page.targetId });
   await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, page.sessionId);
+  await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }, page.sessionId);
   await waitFor(() => nodeInPet('.kitten'), 'kitten on the webpage');
 
   assert.match(await click('btnToyNow'), /Playtime started/);

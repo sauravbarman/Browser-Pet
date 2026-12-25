@@ -355,6 +355,7 @@ test('Feature 6: Surprise Gifts scenarios in Chromium', { skip: !browser }, () =
   fs.writeFileSync(file, html);
   const run = spawnSync(browser, [
     '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run',
+    '--force-prefers-no-reduced-motion',
     '--user-data-dir=' + path.join(temp, 'profile'), '--virtual-time-budget=20000',
     '--dump-dom', new URL('file:///' + file.replaceAll('\\', '/')).href
   ], { encoding: 'utf8', timeout: 45000, maxBuffer: 5000000 });

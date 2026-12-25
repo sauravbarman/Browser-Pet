@@ -251,6 +251,7 @@ test('Feature 3: Peekaboo Mode scenarios in Chromium', { skip: !browser }, () =>
   fs.writeFileSync(file, html);
   const run = spawnSync(browser, [
     '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run',
+    '--force-prefers-no-reduced-motion',
     '--user-data-dir=' + path.join(temp, 'profile'), '--virtual-time-budget=15000',
     '--dump-dom', new URL('file:///' + file.replaceAll('\\', '/')).href
   ], { encoding: 'utf8', timeout: 45000, maxBuffer: 5000000 });

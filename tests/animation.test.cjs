@@ -300,7 +300,8 @@ for (const reduced of [false, true]) {
     const file = path.join(temp, 'test.html'); fs.writeFileSync(file, html);
     const run = spawnSync(browser, ['--headless', '--no-sandbox', '--disable-gpu', '--no-first-run',
       '--user-data-dir=' + path.join(temp, 'profile'), '--virtual-time-budget=15000',
-      ...(reduced ? ['--force-prefers-reduced-motion=reduce'] : []), '--dump-dom', new URL('file:///' + file.replaceAll('\\', '/')).href
+      reduced ? '--force-prefers-reduced-motion' : '--force-prefers-no-reduced-motion',
+      '--dump-dom', new URL('file:///' + file.replaceAll('\\', '/')).href
     ], { encoding: 'utf8', timeout: 45000, maxBuffer: 5000000 });
     assert.ifError(run.error);
     assert.equal(run.status, 0, run.stderr?.slice(-1000));
