@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.5] - 2026-12-25
+
+### Added
+* Temporarily hide Lovebug in the current tab during fullscreen or while an editable text field has focus.
+* Add curious tilts, a wake-up stretch, and varied petting reactions using the existing sprites. Reduced motion keeps feedback static.
+
+### Fixed
+* Apply the saved Hide setting to the kitten on the page and keep explicit naps active until you wake her.
+* Cover position, happiness, sleep, and visibility across tabs and a browser restart in unpacked Chrome tests.
+
 ## [1.3.4] - 2026-12-25
 
 ### Changed
