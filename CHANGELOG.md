@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] - Local interactive animation candidate
+## [1.6.0] - 2026-12-26
 
 ### Added
 * Drag the yarn ball to lead the kitten across the screen; lift the toy and Lovebug will look up, crouch, spring and reach when the target is accessible. Letting go returns the ball to the floor for a catch and settle.
@@ -17,7 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 * Player-controlled chase follows the live toy direction with bounded acceleration and deceleration. Holding unreachable prey prompts attention rather than repeated impossible jumps.
 * Manual care, Hide/Sleep, Quiet Mode, reduced motion, viewport bounds and tab state remain priorities; interactive play never overwrites the shared manual placement.
-* Original art, local-only storage, and existing permission set are preserved. This is a local review candidate, not published.
+* Original art, local-only storage, and existing permission set are preserved. Optional sprite atlases warm one at a time while the tab is visible and focused.
+
+### Fixed
+* An already sleeping kitten can stay held through a nap deadline or unrelated state update, then wake after release.
+
+### Verification
+* Windows Chrome: 20/20 local regression tests passed, including live yarn drag, jumping, independent eating, gestures, resting and foreground-only prewarming. A ten-minute headed observation captured 562 screenshots, 26 walks, 12 distinct destinations and four completed naps with no runtime errors. Physical macOS testing is pending.
 
 ## [1.5.0] - 2026-12-26
 

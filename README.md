@@ -3,23 +3,23 @@
 
   A tiny kitten who keeps you company on ordinary webpages. She walks, naps, plays, and leaves the occasional love note.
 
-  [![Download Little Lovebug v1.5.0](https://img.shields.io/badge/Download%20v1.5.0-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.5.0/Little-Lovebug-v1.5.0.zip)
+  [![Download Little Lovebug v1.6.0](https://img.shields.io/badge/Download%20v1.6.0-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.6.0/Little-Lovebug-v1.6.0.zip)
 
   [Latest release](https://github.com/sauravbarman/Browser-Pet/releases/latest) · [Changelog](CHANGELOG.md) · [Installation](#install-in-chrome)
 
   [![Extension tests on main](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml?query=branch%3Amain)
-  [![Version 1.5.0](https://img.shields.io/badge/version-1.5.0-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.5.0)
+  [![Version 1.6.0](https://img.shields.io/badge/version-1.6.0-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.6.0)
 </div>
 
 ## Meet Lovebug
 
 <img src="docs/media/lovebug-preview.gif" width="720" alt="Little Lovebug turns, walks using the HD sprites, and settles in a new spot.">
 
-Sampled directly from a 2× display-density Chrome test of the verified HD build used in v1.5.0. The GIF is a sampled preview, not the live animation frame rate. [View the still image](docs/media/lovebug-preview-still.png).
+Sampled directly from a 2× display-density Chrome test of the HD walking artwork retained in v1.6.0. The GIF is a sampled preview, not the live animation frame rate. [View the still image](docs/media/lovebug-preview-still.png).
 
 ## Install in Chrome
 
-1. [Download the v1.5.0 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.5.0/Little-Lovebug-v1.5.0.zip) and extract it.
+1. [Download the v1.6.0 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.6.0/Little-Lovebug-v1.6.0.zip) and extract it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked**, then select the extracted folder containing `manifest.json`.
 4. Refresh an ordinary HTTP(S) webpage. To reach the controls quickly, open Chrome's **Extensions** menu and pin **Little Lovebug**.
@@ -29,7 +29,7 @@ To update an unpacked installation, extract the new package into the same folder
 ## What she does
 
 - **Keeps you company.** Watch her groom a paw, yawn, swish her tail, or tilt her head. Choose **Calm**, **Normal**, or **Playful** in the popup. Normal is the default, and the setting follows you across tabs and restarts.
-- **Plays and brings gifts.** Start a yarn chase, deliver a gift, or try peekaboo near a viewport edge. She can also play with a butterfly or heart balloon and leave occasional, time-of-day love notes.
+- **Plays and brings gifts.** Start a yarn chase and drag the ball to lead her around. Lift the ball to make her crouch, leap, and reach for it; release it to let her catch it. Deliver a gift or try peekaboo near a viewport edge. She can also play with a butterfly or heart balloon and leave occasional, time-of-day love notes.
 - **Responds to care.** Click her to open the care menu, double-click for a quick pet, or drag her to a favorite spot. Pet, Feed, and Play add 5, 8, and 6 happiness points respectively. Happiness caps at 100 and never decays. You can also rename her, put her to sleep, and hide or show her.
 - **Gives you space.** Quiet Mode temporarily hides her in the current tab during webpage fullscreen or while an editable text field has focus. Reduced-motion preferences suppress automatic gestures. The care menu supports keyboard navigation, and `Escape` closes it.
 
@@ -41,7 +41,7 @@ The extension checks focus without reading what you type. It does not collect or
 
 ## Testing and compatibility
 
-v1.5.0 was verified in unpacked Chrome on Windows with 14 local regression tests and a ten-minute foreground observation. The CI badge reports the current main-branch workflow. Physical macOS testing is pending.
+v1.6.0 was verified in unpacked Chrome on Windows with 20 passing local regression tests and a ten-minute foreground observation (26 walks, 12 distinct destinations, four completed naps, and no runtime errors). The CI badge reports the current main-branch workflow. Physical macOS testing is pending.
 
 With Node.js 24 and Chrome installed, run the tests from the repository root:
 
@@ -55,9 +55,11 @@ The suite covers popup actions, animation, Quiet Mode, reduced motion, state acr
 
 Lovebug can now explore different locations and settle there. She investigates a destination before grooming, playing, or resting. Calm favors quieter gestures and infrequent visits, Normal balances exploration with calm moments, and Playful explores and plays more. Autonomous visits remain local to the foreground tab; only manual drag placement follows other tabs and browsing restarts. The HD update remasters the same cream-and-taupe kitten design at 384px per sprite cell (192 CSS px on screen), with eight distance-synchronized walk poses, drawn turns, stretches and yawns. The original sprite and portrait files are retained; care and other settings are unchanged.
 
-## Unreleased local review build
+## Interactive play and care
 
-The upcoming interactive build adds draggable yarn, lifted-ball jumping and landing, independent eating art, drawn affectionate and play reactions, and four distinct breathing/resting poses. This branch is for local review only; the download links above still refer to the published v1.5.0 release. No extra browser permissions or network requests are required.
+<img src="docs/media/lovebug-play-and-care.jpg" width="600" alt="Six real Chrome test captures: jumping for yarn, batting the ball, taking a bite, happy affection, curled nap and belly-up nap.">
+
+Drag the yarn ball and she follows its direction. Lift it within reach to see her spring upward, then land and catch the released toy. Feeding has dedicated sniff, bite, chew and lip-lick poses, while petting and resting have their own gestures. Four distinct sleeping poses and natural tail movement give her more variety. No extra browser permissions or external network requests are required.
 
 ## Customize
 
