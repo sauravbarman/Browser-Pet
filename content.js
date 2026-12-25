@@ -8,6 +8,7 @@
     happiness: 80,
     hidden: false,
     sleeping: false,
+    wakeAt: null,
     position: null,
     surpriseGifts: true,
     giftFrequency: 'normal',
@@ -31,12 +32,13 @@
 
   function scheduleAutoWake() {
     clearTimeout(autoWakeTimer);
+    if (!state.sleeping || state.wakeAt === null || state.hidden || document.hidden) return;
     autoWakeTimer = setTimeout(() => {
-      if (state.sleeping && !dragging && panel.hidden) {
+      if (state.sleeping && !state.hidden && !document.hidden && !dragging && panel.hidden) {
         save({ sleeping: false });
         react('waking');
       }
-    }, 16000 + Math.random() * 8000);
+    }, Math.max(0, state.wakeAt - Date.now()));
   }
 
   function pickSleepPose() {
@@ -113,6 +115,7 @@
       happiness: Number.isFinite(data.happiness) ? Math.max(0, Math.min(100, data.happiness)) : 80,
       hidden: data.hidden === true,
       sleeping: data.sleeping === true,
+      wakeAt: data.sleeping === true && Number.isFinite(data.wakeAt) ? data.wakeAt : null,
       position: data.position && Number.isFinite(data.position.x) && Number.isFinite(data.position.y) ? { x: data.position.x, y: data.position.y } : null,
       surpriseGifts: data.surpriseGifts !== false,
       giftFrequency: ['rare', 'normal', 'frequent'].includes(data.giftFrequency) ? data.giftFrequency : 'normal',
@@ -120,6 +123,7 @@
     };
   }
   async function save(patch) {
+    if ('sleeping' in patch && !('wakeAt' in patch)) patch = { ...patch, wakeAt: null };
     // Capture the visible walk position before rendering any changed preference.
     if (stopWalk(false)) patch = { position: state.position, ...patch };
     clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
@@ -185,7 +189,7 @@
     if (!host) return;
     // Track sleeping state before DOM update to detect transitions
     const wasSleeping = anchor.classList.contains('sleeping');
-    host.style.setProperty('display', state.hidden ? 'none' : 'block', 'important');
+    host.hidden = state.hidden;
     anchor.classList.toggle('sleeping', state.sleeping);
     // Happiness must not permanently close the eyes: blinking needs open eyes.
     if (state.sleeping || state.hidden) { stopDrag(); endReaction(); }
@@ -202,18 +206,14 @@
     if (state.sleeping && !wasSleeping) {
       startSleepPose();
       scheduleDreamBubble();
-      if (!globalThis.harness) scheduleAutoWake();
     } else if (!state.sleeping && wasSleeping) {
       clearSleepPose();
       clearTimeout(dreamBubbleTimer);
       dreamBubbleTimer = null;
-      clearTimeout(autoWakeTimer);
-      autoWakeTimer = null;
       // Clean up any lingering dream bubble elements
       anchor.querySelectorAll('.dream-bubble').forEach(el => el.remove());
-    } else if (state.sleeping && !globalThis.harness && !autoWakeTimer) {
-      scheduleAutoWake();
     }
+    scheduleAutoWake();
   }
   function say(text) {
     if (state.hidden || state.sleeping || document.hidden || typing() || !panel.hidden || dragging || walking || activePose || reactionKind || peekaboo || currentGift) return false;
@@ -1300,7 +1300,7 @@
             } else if (n < .97) {
               walk();
             } else {
-              save({ sleeping: true });
+              save({ sleeping: true, wakeAt: Date.now() + 16000 + Math.random() * 8000 });
             }
           }
         }
@@ -1332,7 +1332,6 @@
     walkFrame = requestAnimationFrame(frame);
   }
   async function init() {
-    try { state = clean(await chrome.storage.local.get(defaults)); } catch { /* defaults */ }
     const cssResponse = await fetch(chrome.runtime.getURL('pet.css'));
     if (!cssResponse.ok) throw Error('Cannot load pet.css');
     const css = await cssResponse.text();
@@ -1383,7 +1382,9 @@
     panel.append(title, status, track, actions, rename); bubble = el('div', 'bubble'); bubble.hidden = true; reaction = el('div', 'reaction');
     reaction.setAttribute('aria-hidden', 'true');
     const food = el('div', 'food', '● ● ●'); food.setAttribute('aria-hidden', 'true'); kitten.append(food);
-    anchor.append(kitten, panel, bubble, reaction); root.append(anchor); document.documentElement.append(host); render();
+    anchor.append(kitten, panel, bubble, reaction); root.append(anchor);
+    try { state = clean(await chrome.storage.local.get(defaults)); } catch { /* defaults */ }
+    document.documentElement.append(host); render();
     kitten.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       const wasPeeking = Boolean(peekaboo);
@@ -1439,6 +1440,7 @@
         scheduleDreamBubble();
       }
       anchor.classList.toggle('paused', document.hidden);
+      scheduleAutoWake();
     });
     motion.addEventListener('change', () => {
       if (motion.matches) {

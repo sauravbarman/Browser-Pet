@@ -244,7 +244,7 @@ async function scenarios(reducedOnly) {
   }
   await scenario('hide during a drag releases it and Show permits later walks', async p => {
     p.pointer('pointerdown'); p.pointer('pointermove', 70, 30); p.h.remote({ hidden: true });
-    check(p.w.document.querySelector('little-lovebug').style.display === 'none', 'Hide did not apply');
+    check(p.w.getComputedStyle(p.w.document.querySelector('little-lovebug')).display === 'none', 'Hide did not apply');
     p.h.remote({ hidden: false }); p.h.next();
     check(p.anchor.classList.contains('walking'), 'Hidden drag remained stuck');
     await settled();
@@ -262,7 +262,7 @@ async function scenarios(reducedOnly) {
     form.dispatchEvent(new p.w.Event('submit', { cancelable: true }));
     check(p.h.data.name === 'Mochi', 'Rename not saved');
     p.action('Hide'); p.h.remote({ hidden: false });
-    check(p.w.document.querySelector('little-lovebug').style.display === 'block', 'Show did not restore kitten');
+    check(p.w.getComputedStyle(p.w.document.querySelector('little-lovebug')).display === 'block', 'Show did not restore kitten');
     await settled();
   });
   await scenario('occasional local notes appear between gestures, block walking and expire', p => {

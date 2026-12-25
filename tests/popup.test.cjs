@@ -62,30 +62,33 @@ async function waitFor(check, description) {
   assert.fail('Timed out waiting for ' + description);
 }
 
-test('Unpacked Chrome extension acknowledges repeat popup actions and reports blocked actions', { timeout: 30000 }, async t => {
+async function localPage(t) {
   assert.ok(browser, 'Install Chrome or set LOVEBUG_TEST_BROWSER to its executable.');
   const server = createServer((_req, res) => {
     res.setHeader('Content-Type', 'text/html');
-    res.end('<!doctype html><title>Lovebug smoke test</title><h1>Ordinary webpage</h1>');
+    res.end('<!doctype html><title>Lovebug smoke test</title><h1>Ordinary webpage</h1>' +
+      '<textarea aria-label="Draft"></textarea><input type="checkbox" aria-label="Example checkbox">' +
+      '<div contenteditable="true" role="textbox" aria-label="Editor">Draft</div><video muted></video>');
   });
   t.after(() => server.close());
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+  return 'http://127.0.0.1:' + server.address().port;
+}
 
-  const profile = await mkdtemp(join(tmpdir(), 'lovebug-popup-'));
+async function openChrome(profile) {
   const chrome = spawn(browser, [
     '--headless', '--no-first-run', '--no-default-browser-check', '--disable-gpu',
     '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding', '--enable-unsafe-extension-debugging',
-    '--remote-debugging-pipe', '--user-data-dir=' + profile,
+    '--remote-debugging-pipe', '--user-data-dir=' + profile.path,
     ...(process.platform === 'linux' ? ['--no-sandbox'] : [])
   ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const closed = new Promise(resolve => chrome.once('close', resolve));
-  t.after(async () => {
+  profile.stop = async () => {
     chrome.kill();
     await closed;
-    await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
-  });
+  };
   const call = connect(chrome);
   const { id } = await call('Extensions.loadUnpacked', { path: resolve(__dirname, '..') });
 
@@ -99,18 +102,52 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
     assert.ok(!response.exceptionDetails, response.exceptionDetails?.exception?.description);
     return response.result.value;
   }
-  async function petShadow() {
+  async function petShadow(page) {
     const { root } = await call('DOM.getDocument', { depth: -1, pierce: true }, page.sessionId);
     const html = root.children?.find(node => node.localName === 'html');
     const pet = html?.children?.find(node => node.localName === 'little-lovebug');
     return pet?.shadowRoots?.[0];
   }
-  async function nodeInPet(selector) {
-    const shadow = await petShadow();
+  async function nodeInPet(page, selector) {
+    const shadow = await petShadow(page);
     if (!shadow) return 0;
     const { nodeId } = await call('DOM.querySelector', { nodeId: shadow.nodeId, selector }, page.sessionId);
     return nodeId;
   }
+  async function pet(page, functionDeclaration, ...args) {
+    const shadow = await waitFor(() => petShadow(page), 'kitten on the webpage');
+    const { object } = await call('DOM.resolveNode', { backendNodeId: shadow.backendNodeId }, page.sessionId);
+    const response = await call('Runtime.callFunctionOn', {
+      objectId: object.objectId, functionDeclaration, returnByValue: true,
+      arguments: args.map(value => ({ value }))
+    }, page.sessionId);
+    assert.ok(!response.exceptionDetails, response.exceptionDetails?.exception?.description);
+    return response.result.value;
+  }
+  const popup = await openTab('chrome-extension://' + id + '/popup.html');
+  await waitFor(() => evaluate(popup, '!!document.getElementById("btnToyNow") && !!chrome.storage'), 'popup initialization');
+  return {
+    call, popup, openTab, evaluate, petShadow, nodeInPet, pet,
+    async close() {
+      await call('Browser.close').catch(() => {});
+      await closed;
+    }
+  };
+}
+
+async function disposableProfile(t) {
+  const profile = { path: await mkdtemp(join(tmpdir(), 'lovebug-popup-')) };
+  t.after(async () => {
+    await profile.stop?.();
+    await rm(profile.path, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+  });
+  return profile;
+}
+
+test('Unpacked Chrome extension acknowledges repeat popup actions and reports blocked actions', { timeout: 30000 }, async t => {
+  const url = await localPage(t);
+  const profile = await disposableProfile(t);
+  const { call, popup, openTab, evaluate, petShadow, nodeInPet: findInPet } = await openChrome(profile);
   async function click(buttonId) {
     await evaluate(popup, `document.querySelector('#status').textContent = '';
       document.getElementById(${JSON.stringify(buttonId)}).click()`);
@@ -120,14 +157,13 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
     return evaluate(popup, 'chrome.storage.local.set(' + JSON.stringify(state) + ')');
   }
 
-  const popup = await openTab('chrome-extension://' + id + '/popup.html');
-  await waitFor(() => evaluate(popup, '!!document.getElementById("btnToyNow") && !!chrome.storage'), 'popup initialization');
   await setState({ surpriseGifts: false });
-  const page = await openTab('http://127.0.0.1:' + server.address().port);
+  const page = await openTab(url);
+  const nodeInPet = selector => findInPet(page, selector);
   await call('Target.activateTarget', { targetId: page.targetId });
   await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, page.sessionId);
   await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }, page.sessionId);
-  const shadow = await waitFor(petShadow, 'kitten on the webpage');
+  const shadow = await waitFor(() => petShadow(page), 'kitten on the webpage');
   const { object } = await call('DOM.resolveNode', { backendNodeId: shadow.backendNodeId }, page.sessionId);
   const footprint = await call('Runtime.callFunctionOn', {
     objectId: object.objectId,
@@ -184,4 +220,77 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
   const restricted = await openTab('about:blank');
   await call('Target.activateTarget', { targetId: restricted.targetId });
   assert.match(await click('btnToyNow'), /Open or refresh an ordinary webpage/);
+});
+
+async function visit(chrome, url, width, height, motion = 'reduce') {
+  const page = await chrome.openTab(url);
+  await chrome.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, page.sessionId);
+  await chrome.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] }, page.sessionId);
+  return page;
+}
+
+function care(chrome, page, label) {
+  return chrome.pet(page, function (label) {
+    this.querySelector('.kitten').click();
+    const button = [...this.querySelectorAll('.actions button')].find(item => item.textContent === label);
+    button.click();
+  }.toString(), label);
+}
+
+function stored(chrome, keys) {
+  return chrome.evaluate(chrome.popup, 'chrome.storage.local.get(' + JSON.stringify(keys) + ')');
+}
+
+function positionInTab(chrome, page, point) {
+  return chrome.pet(page, function (point) {
+    const { left, top } = this.querySelector('.anchor').style;
+    return Math.abs(parseFloat(left) - point.x * (innerWidth - 192)) < 1 &&
+      Math.abs(parseFloat(top) - point.y * (innerHeight - 192)) < 1;
+  }.toString(), point);
+}
+
+test('Unpacked Chrome preserves dragged position, care and explicit sleep and hide across tabs and restart', { timeout: 60000 }, async t => {
+  const url = await localPage(t);
+  const profile = await disposableProfile(t);
+  let chrome = await openChrome(profile);
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({surpriseGifts:false})');
+  const second = await visit(chrome, url, 760, 540);
+  const first = await visit(chrome, url, 1000, 700);
+  await chrome.call('Target.activateTarget', { targetId: first.targetId });
+  const point = await chrome.pet(first, function () {
+    const rect = this.querySelector('.kitten').getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  }.toString());
+  await chrome.call('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', buttons: 1, clickCount: 1 }, first.sessionId);
+  const destination = { x: point.x - 300, y: point.y - 200 };
+  await chrome.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...destination, button: 'left', buttons: 1 }, first.sessionId);
+  await chrome.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...destination, button: 'left', clickCount: 1 }, first.sessionId);
+  const { position } = await waitFor(async () => {
+    const value = await stored(chrome, ['position']);
+    return value.position?.x < 0.8 && value.position?.y < 0.8 && value;
+  }, 'dragged position in storage');
+  await chrome.call('Target.activateTarget', { targetId: second.targetId });
+  await waitFor(() => positionInTab(chrome, second, position), 'drag position normalized to the second viewport');
+  await care(chrome, second, 'Pet');
+  await waitFor(async () => (await stored(chrome, ['happiness'])).happiness === 85, 'Pet happiness in storage');
+  await waitFor(() => chrome.nodeInPet(first, '.meter span[style*="85%"]'), 'Pet happiness in the first tab');
+  await care(chrome, first, 'Feed');
+  await waitFor(async () => (await stored(chrome, ['happiness'])).happiness === 93, 'Feed happiness in storage');
+  await waitFor(() => chrome.nodeInPet(second, '.meter span[style*="93%"]'), 'Feed happiness in the second tab');
+  await care(chrome, second, 'Sleep');
+  await waitFor(() => chrome.nodeInPet(first, '.anchor.sleeping'), 'sleep in both tabs');
+  await chrome.evaluate(chrome.popup, 'document.querySelector("#visible").click()');
+  await waitFor(async () => (await stored(chrome, ['hidden'])).hidden, 'explicit hide in storage');
+  await chrome.close();
+
+  chrome = await openChrome(profile);
+  const reopened = await visit(chrome, url, 1100, 800);
+  await chrome.call('Target.activateTarget', { targetId: reopened.targetId });
+  await waitFor(() => chrome.nodeInPet(reopened, '.anchor.sleeping .meter span[style*="93%"]'), 'persisted sleep and happiness after restart');
+  assert.ok(await positionInTab(chrome, reopened, position), 'Normalized position survived restart and viewport change');
+  assert.ok(await chrome.evaluate(reopened, 'getComputedStyle(document.querySelector("little-lovebug")).display === "none"'));
+  await chrome.evaluate(chrome.popup, 'document.querySelector("#visible").click()');
+  await waitFor(() => chrome.evaluate(reopened, 'getComputedStyle(document.querySelector("little-lovebug")).display === "block"'), 'explicit show after restart');
+  await delay(24200);
+  assert.deepEqual(await stored(chrome, ['sleeping', 'hidden', 'happiness']), { sleeping: true, hidden: false, happiness: 93 });
 });
