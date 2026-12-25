@@ -3,23 +3,23 @@
 
   A tiny kitten who keeps you company on ordinary webpages. She walks, naps, plays, and leaves the occasional love note.
 
-  [![Download Little Lovebug v1.4.0](https://img.shields.io/badge/Download%20v1.4.0-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.4.0/Little-Lovebug-v1.4.0.zip)
+  [![Download Little Lovebug v1.5.0](https://img.shields.io/badge/Download%20v1.5.0-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.5.0/Little-Lovebug-v1.5.0.zip)
 
   [Latest release](https://github.com/sauravbarman/Browser-Pet/releases/latest) · [Changelog](CHANGELOG.md) · [Installation](#install-in-chrome)
 
   [![Extension tests on main](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml?query=branch%3Amain)
-  [![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.4.0)
+  [![Version 1.5.0](https://img.shields.io/badge/version-1.5.0-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.5.0)
 </div>
 
 ## Meet Lovebug
 
-<img src="docs/media/lovebug-preview.gif" width="720" alt="Little Lovebug grooms her paw, walks across a demo webpage, then runs after and bats a pink yarn ball.">
+<img src="docs/media/lovebug-preview.gif" width="720" alt="Little Lovebug turns, walks using the HD sprites, and settles in a new spot.">
 
-Captured from the unpacked v1.4.0 extension on a local demo page. [View the still image](docs/media/lovebug-preview-still.png).
+Sampled directly from a 2× display-density Chrome test of the verified HD build used in v1.5.0. The GIF is a sampled preview, not the live animation frame rate. [View the still image](docs/media/lovebug-preview-still.png).
 
 ## Install in Chrome
 
-1. [Download the v1.4.0 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.4.0/Little-Lovebug-v1.4.0.zip) and extract it.
+1. [Download the v1.5.0 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.5.0/Little-Lovebug-v1.5.0.zip) and extract it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked**, then select the extracted folder containing `manifest.json`.
 4. Refresh an ordinary HTTP(S) webpage. To reach the controls quickly, open Chrome's **Extensions** menu and pin **Little Lovebug**.
@@ -41,7 +41,7 @@ The extension checks focus without reading what you type. It does not collect or
 
 ## Testing and compatibility
 
-v1.4.0 was verified with unpacked Chrome on Windows and the Windows GitHub Actions workflow. Physical macOS testing is pending.
+v1.5.0 was verified in unpacked Chrome on Windows with 14 local regression tests and a ten-minute foreground observation. The CI badge reports the current main-branch workflow. Physical macOS testing is pending.
 
 With Node.js 24 and Chrome installed, run the tests from the repository root:
 
@@ -49,11 +49,11 @@ With Node.js 24 and Chrome installed, run the tests from the repository root:
 node --test --test-concurrency=1 tests/*.test.cjs
 ```
 
-The suite covers popup actions, animation, Quiet Mode, reduced motion, state across tabs and browser restarts, and recovery from interrupted activity. Set `LOVEBUG_TEST_BROWSER` to the full Chrome executable path for a nonstandard installation. Run `node tests/observe-idle.cjs` for the separate ten-minute observation in a disposable profile. Set `LOVEBUG_IDLE_REPORT` to save its timeline. For a local review candidate, set `LOVEBUG_HEADED=1` to run in a real visible Chrome window (keep that disposable window foreground), and `LOVEBUG_VISUAL_DIR` to capture timestamped screenshots.
+The suite covers popup actions, animation, Quiet Mode, reduced motion, state across tabs and browser restarts, and recovery from interrupted activity. Set `LOVEBUG_TEST_BROWSER` to the full Chrome executable path for a nonstandard installation. Run `node tests/observe-idle.cjs` for the separate ten-minute observation in a disposable profile. Set `LOVEBUG_IDLE_REPORT` to save its timeline. For a local test, set `LOVEBUG_HEADED=1` to run in a real visible Chrome window (keep that disposable window foreground), and `LOVEBUG_VISUAL_DIR` to capture timestamped screenshots.
 
-## Local review candidate (unreleased)
+## HD animation and autonomous exploration
 
-The next behavior update lets Lovebug explore different locations and settle there. She investigates a destination before grooming, playing, or resting. Calm favors quieter gestures and infrequent visits, Normal balances exploration with calm moments, and Playful explores and plays more. Autonomous visits remain local to the foreground tab; only manual drag placement follows other tabs and browsing restarts. The HD review candidate remasters the same cream-and-taupe kitten design at 384px per sprite cell (192 CSS px on screen), with eight distance-synchronized walk poses, drawn turns, stretches and yawns. The original sprite and portrait files are retained; care and other settings are unchanged.
+Lovebug can now explore different locations and settle there. She investigates a destination before grooming, playing, or resting. Calm favors quieter gestures and infrequent visits, Normal balances exploration with calm moments, and Playful explores and plays more. Autonomous visits remain local to the foreground tab; only manual drag placement follows other tabs and browsing restarts. The HD update remasters the same cream-and-taupe kitten design at 384px per sprite cell (192 CSS px on screen), with eight distance-synchronized walk poses, drawn turns, stretches and yawns. The original sprite and portrait files are retained; care and other settings are unchanged.
 
 ## Customize
 

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] - Local review candidate
+## [1.5.0] - 2026-12-26
 
 ### Changed
 * Added a reference-based HD remaster with 384-pixel sprite cells at the original 192 CSS-pixel layout size; the old atlas remains untouched.
@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Verification
 * Added unpacked Chrome regressions for genuine exploration, manual placement, cross-tab interruption, activity presets, resize, and reduced motion.
-* The optional ten-minute observation can save timestamped screenshots plus sampled positions and activity transitions.
+* Verified on Windows Chrome: 14/14 local regression tests passed, including all eight HD walking frames and drawn turns at emulated 2× display density. A real ten-minute foreground observation confirmed 16 independent exploration routines, nine distinct stops, four completed naps, and no runtime exceptions. Physical macOS testing is pending.
 
 ## [1.4.0] - 2026-12-25
 
