@@ -119,6 +119,7 @@ for (const [buttonId, action, toyKind] of [
   ['btnGiftNow', 'gift'],
   ['btnToyNow', 'toy'],
   ['btnFeatherNow', 'toy', 'feather'],
+  ['btnBoxNow', 'toy', 'box'],
   ['btnPeekNow', 'peekaboo']
 ]) {
   document.getElementById(buttonId).addEventListener('click', async () => {

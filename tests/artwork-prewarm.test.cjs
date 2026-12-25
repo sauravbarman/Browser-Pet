@@ -17,12 +17,12 @@ test('Hidden background tab does not eagerly decode optional art; visible focuse
  await delay(450);
  const assets=()=>chrome.evaluate(background,'performance.getEntriesByType("resource").map(x=>x.name)');
  const observed=()=>assets().then(p=>[...new Set([...requests,...p])]);
- const optional=/pet-(play|eat|gestures|rest|pickup)-hd\.png/;
+ const optional=/pet-(play|eat|gestures|rest|pickup|box)-hd\.png/;
  const initial=await observed();
  // Chrome may defer document_idle content scripts entirely in a hidden tab.
  assert.equal(initial.filter(x=>optional.test(x)).length,0,'optional action atlases were not eagerly requested in background');
  await chrome.call('Target.activateTarget',{targetId:background.targetId});
  await waitFor(()=>chrome.petShadow(background),'base kitten initializes on activation',10000);
- await waitFor(async()=> (await observed()).filter(x=>optional.test(x)).length>=5,'active tab prewarms optional art',12000);
+ await waitFor(async()=> (await observed()).filter(x=>optional.test(x)).length>=6,'active tab prewarms optional art',12000);
  assert.equal(await chrome.evaluate(background,'document.hasFocus()'),true);
 });

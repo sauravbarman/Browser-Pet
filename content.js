@@ -34,6 +34,7 @@
   let bubbleTimer, reactionTimer, idleTimer, lastMessage = globalThis.harness ? Date.now() : (Date.now() - 30000), previousRandomMessage, idleCount = 0;
   let actionButtons = {}, clickTimer = null;
   let toyCleanup = null, lastToyKind = null;
+  let boxSession = null;
   let chasingYarn = false;
   let toyUntil = 0, walkUntil = 0, poseUntil = 0, reactionUntil = 0, bubbleUntil = 0;
   let idleDue = 0, nextNap = Date.now() + 105000;
@@ -461,6 +462,7 @@
   }
   function render() {
     if (!host) return;
+    if (boxSession && (isResting() || state.hidden || state.sleeping || motion.matches)) cancelToy(false);
     if (isResting() || state.sleeping) { endStroke(); releasePurr(); }
     // Track sleeping state before DOM update to detect transitions
     const wasSleeping = anchor.classList.contains('sleeping');
@@ -504,7 +506,7 @@
     syncAtlasPrewarm?.();
   }
   function say(text) {
-    if (stroke?.active || isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || chasingYarn || activePose || reactionKind || peekaboo || currentGift) return false;
+    if (boxSession || stroke?.active || isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || chasingYarn || activePose || reactionKind || peekaboo || currentGift) return false;
     bubble.textContent = text; bubble.hidden = false; position();
     const duration = globalThis.harness ? 7000 : 4500;
     bubbleUntil = Date.now() + duration;
@@ -552,6 +554,7 @@
     reaction.replaceChildren();
   }
   function react(kind) {
+    if (boxSession) cancelToy(false);
     endStroke();
     stopWalk(); clearPose(); cancelPeekaboo(true);
     endReaction();
@@ -1485,8 +1488,158 @@
     });
   }
 
+  // The hideout is a foreground visit. Only manual dragging writes a home.
+  function boxTarget() {
+    const { ax, ay } = toyPosition();
+    const maxX = innerWidth - PET_SIZE, maxY = innerHeight - PET_SIZE;
+    if (!Number.isFinite(ax) || !Number.isFinite(ay) || ax < 0 || ax > maxX || ay < 0 || ay > maxY) return null;
+    const left = ax, right = maxX - ax;
+    const direction = right >= left ? 1 : -1;
+    const room = Math.max(left, right);
+    if (room < 164) return null;
+    const target = clampToyX(ax + direction * Math.min(room, 220), PET_SIZE);
+    return { ax, ay, target, direction };
+  }
+  function playBox() {
+    const placement = boxTarget();
+    if (!placement || !canIdle() || boxSession || stroke) return false;
+    const { ax, ay, target, direction } = placement;
+    const rim = target - direction * 32;
+    const beside = target - direction * 164;
+    const approach = Math.abs(rim - ax);
+    const approachMs = approach / 86 * 1000;
+    const exitMs = Math.abs(beside - rim) / 100 * 1000;
+    // Atlas indices are row-major. Frame zero belongs exclusively to the prop.
+    const poses = [
+      [1, 600], [2, 750], [3, between([1400, 1900])],
+      [5, 950], [6, between([1000, 1450])], [3, 850],
+      [4, between([3300, 4200])], [5, 1150], [7, 800], [1, 400]
+    ];
+    const prop = el('div', 'box-prop');
+    prop.setAttribute('aria-hidden', 'true');
+    prop.append(el('span', 'box-empty'));
+    const session = { started: false };
+    boxSession = session;
+    let raf = null, deadline = null, phase = 'waiting', started = 0, poseIndex = 0;
+    let decoded = false, lastX = ax;
+    const image = new Image();
+    const owns = () => boxSession === session && toyCleanup === cleanup;
+    function cleanup() {
+      if (boxSession !== session) return;
+      boxSession = null;
+      cancelAnimationFrame(raf);
+      clearTimeout(deadline);
+      removeEventListener('focus', begin);
+      image.removeAttribute('src');
+      prop.remove();
+      if (session.started) {
+        clearGait();
+        anchor.classList.remove('walking', 'facing-left', 'box-inside');
+        for (const key of ['--box-x', '--box-y', '--box-mirror']) anchor.style.removeProperty(key);
+      }
+    }
+    function blocked() {
+      return isResting() || document.hidden || state.hidden || state.sleeping || motion.matches ||
+        Boolean(document.fullscreenElement) || typing() || !panel.hidden || !bubble.hidden ||
+        dragging || stroke || walking || activePose || reactionKind || peekaboo || currentGift ||
+        performance.now() < menuPendingUntil;
+    }
+    function moveTo(x) {
+      lastX = x;
+      rememberPixels(x, ay);
+      position();
+      // The unzoomed wrapper moves in page pixels, independently of the .85 art.
+      prop.style.transform = 'translateX(' + (target - parseFloat(anchor.style.left)) + 'px)';
+    }
+    function gait(from, to, progress, duration) {
+      const eased = rampProgress(progress);
+      anchor.classList.add('walking');
+      anchor.classList.toggle('facing-left', to < from);
+      syncGait(Math.abs(to - from) * eased, progress, duration, to < from);
+      moveTo(from + (to - from) * eased);
+    }
+    function finishGait() {
+      clearGait();
+      anchor.classList.remove('walking', 'facing-left');
+    }
+    function showPose(index) {
+      anchor.style.setProperty('--box-x', (-PET_SIZE * (index % 4)) + 'px');
+      anchor.style.setProperty('--box-y', (-PET_SIZE * Math.floor(index / 4)) + 'px');
+    }
+    function frame(now) {
+      if (!owns()) return;
+      if (blocked() || !document.hasFocus()) { cancelToy(false); return; }
+      const elapsed = Math.max(0, now - started);
+      if (phase === 'approach') {
+        const progress = Math.min(1, elapsed / approachMs);
+        gait(ax, rim, progress, approachMs);
+        if (progress === 1) {
+          finishGait();
+          // The drawn kitten is 32 CSS pixels toward the approach side.
+          // Swap both layers and the anchor in the same paint.
+          showPose(poses[0][0]);
+          anchor.classList.add('box-inside');
+          prop.hidden = true;
+          moveTo(target);
+          phase = 'inside'; started = now;
+        }
+      } else if (phase === 'inside') {
+        if (elapsed >= poses[poseIndex][1]) {
+          poseIndex++;
+          started = now;
+          if (poseIndex < poses.length) showPose(poses[poseIndex][0]);
+          else {
+            anchor.classList.remove('box-inside');
+            moveTo(rim);
+            prop.hidden = false;
+            phase = 'exit';
+            gait(rim, beside, 0, exitMs);
+          }
+        }
+      } else if (phase === 'exit') {
+        const progress = Math.min(1, elapsed / exitMs);
+        gait(rim, beside, progress, exitMs);
+        if (progress === 1) {
+          finishGait();
+          phase = 'settle'; started = now;
+        }
+      } else if (elapsed >= 850) {
+        cancelToy(false);
+        resetRoutine(true);
+        schedule();
+        return;
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    function begin() {
+      if (!owns() || session.started || !decoded || !document.hasFocus()) return;
+      if (blocked()) { cancelToy(false); return; }
+      removeEventListener('focus', begin);
+      clearTimeout(deadline);
+      session.started = true;
+      anchor.style.setProperty('--box-mirror', String(direction));
+      anchor.prepend(prop);
+      moveTo(lastX);
+      phase = 'approach'; started = performance.now();
+      toyUntil = Date.now() + 18000;
+      deadline = setTimeout(() => { if (owns()) cancelToy(false); }, 18000);
+      raf = requestAnimationFrame(frame);
+    }
+    trackToy(cleanup);
+    // A browser-action popup can temporarily own focus. Never force it back.
+    addEventListener('focus', begin);
+    deadline = setTimeout(() => { if (owns()) cancelToy(false); }, 4000);
+    image.src = chrome.runtime.getURL('pet-box-hd.png');
+    image.decode().then(() => {
+      if (!owns()) return;
+      decoded = true;
+      begin();
+    }).catch(() => { if (owns()) cancelToy(false); });
+    return true;
+  }
   function tryStartToy(preferredKind) {
     if (!canIdle() || motion.matches) return;
+    if (preferredKind === 'box') return playBox();
     // The wand is available only by explicit request.
     if (preferredKind === 'feather') {
       playYarn('feather');
@@ -2099,6 +2252,10 @@
   globalThis.__lovebugGift = tryStartGift;
 
   function startQuickAction(action, toyKind) {
+    const wantsBox = action === 'toy' && toyKind === 'box';
+    if (wantsBox && (stroke || dragging || reactionKind === 'pickup' || performance.now() < menuPendingUntil)) {
+      return 'Finish interacting with your kitten before opening the cozy box.';
+    }
     if (action === 'toy' && toyKind === 'feather' && stroke?.active) {
       return 'Finish petting your kitten before starting the feather wand.';
     }
@@ -2112,16 +2269,23 @@
     if (action !== 'gift' && motion.matches) return 'This animation is paused while reduced motion is on.';
     if (!panel.hidden || dragging || typing()) return 'Close the care menu or finish interacting with the page, then try again.';
 
+    if (wantsBox && (state.hidden || state.sleeping)) return 'Show and wake your kitten before opening the cozy box.';
+    if (wantsBox && !boxTarget()) return 'Your kitten needs a little more room for the box. Try a wider window or move closer to an edge.';
     if (state.hidden || state.sleeping) void save({ hidden: false, sleeping: false });
-    stopWalk();
+    stopWalk(!wantsBox);
     clearPose();
     endReaction();
-    cancelToy();
+    cancelToy(!wantsBox);
     cancelPeekaboo(true);
     cancelGift();
     bubble.hidden = true;
 
     if (action === 'toy') {
+      if (wantsBox) {
+        if (!boxTarget()) return 'Make a little more room beside your kitten for the cozy box.';
+        if (!tryStartToy('box')) return 'Your kitten is busy. Try the cozy box again in a moment.';
+        return document.hasFocus() ? 'Cozy box time! 📦' : 'Close this popup to start cozy box time! 📦';
+      }
       tryStartToy(toyKind);
       if (toyCleanup && toyKind === 'feather') return 'Drag the handle or feather. Lift for a jump, then release for a catch!';
       if (toyCleanup) return 'Playtime started with kitten! 🐾';
@@ -2367,6 +2531,7 @@
     const gestureAtlasUrl = chrome.runtime.getURL('pet-gestures-hd.png');
     const restAtlasUrl = chrome.runtime.getURL('pet-rest-hd.png');
     const pickupAtlasUrl = chrome.runtime.getURL('pet-pickup-hd.png');
+    const boxAtlasUrl = chrome.runtime.getURL('pet-box-hd.png');
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);
     anchor = el('div', 'anchor'); kitten = el('button', 'kitten'); kitten.type = 'button'; kitten.setAttribute('aria-expanded', 'false');
@@ -2380,6 +2545,7 @@
     gesture.style.setProperty('--gesture-atlas', 'url("' + gestureAtlasUrl + '")');
     gesture.style.setProperty('--rest-atlas', 'url("' + restAtlasUrl + '")');
     gesture.style.setProperty('--pickup-atlas', 'url("' + pickupAtlasUrl + '")');
+    anchor.style.setProperty('--box-atlas', 'url("' + boxAtlasUrl + '")');
 
     kitten.append(gesture, sleepZ);
     panel = el('section', 'panel'); panel.hidden = true; panel.setAttribute('aria-label', 'Kitten care');
@@ -2391,6 +2557,7 @@
       'Pet': () => { save({ happiness: Math.min(100, state.happiness + 5), sleeping: false }); react('petting'); },
       'Feed': () => { save({ happiness: Math.min(100, state.happiness + 8), sleeping: false }); react('feeding'); },
       'Play': () => {
+        if (boxSession) cancelToy(false);
         panel.hidden = true; bubble.hidden = true; kitten.setAttribute('aria-expanded', 'false');
         if (reactionKind === 'feeding') endReaction();
         save({ happiness: Math.min(100, state.happiness + 6), sleeping: false });
@@ -2421,7 +2588,9 @@
     }
     kitten.addEventListener('pointerenter', clearNearbyPointer);
     kitten.addEventListener('pointerenter', curiousLook);
-    kitten.addEventListener('pointermove', followStroke);
+    kitten.addEventListener('pointermove', e => {
+      if (!boxSession) followStroke(e);
+    });
     for (const type of ['pointerleave', 'pointerdown', 'pointercancel', 'lostpointercapture']) {
       kitten.addEventListener(type, endStroke);
     }
@@ -2481,7 +2650,7 @@
         endStroke();
         resetRoutine(true);
         stopWalk(); clearPose();
-        if (chasingYarn) cancelToy(false);
+        if (chasingYarn || boxSession) cancelToy(false);
         cancelPeekaboo(true); cancelGift();
         if (state.sleeping) wakePet();
         panel.hidden = !panel.hidden; bubble.hidden = true; kitten.setAttribute('aria-expanded', String(!panel.hidden)); position();
@@ -2500,7 +2669,7 @@
     document.addEventListener('pointerdown', e => { if (!e.composedPath().includes(host)) { panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); } }, true);
     root.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        if (chasingYarn) cancelToy(false);
+        if (chasingYarn || boxSession) cancelToy(false);
         panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); kitten.focus();
       }
     });
@@ -2509,8 +2678,8 @@
     document.addEventListener('focusout', () => queueMicrotask(syncQuiet), true);
     document.addEventListener('fullscreenchange', syncQuiet, true);
     addEventListener('pageshow', syncQuiet);
-    addEventListener('blur', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (chasingYarn) cancelToy(false); });
-    addEventListener('pagehide', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); });
+    addEventListener('blur', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (chasingYarn || boxSession?.started) cancelToy(false); });
+    addEventListener('pagehide', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (boxSession) cancelToy(false); });
     addEventListener('resize', () => {
       endStroke();
       resetRoutine(true);
@@ -2520,6 +2689,7 @@
     });
     document.addEventListener('visibilitychange', () => {
       clearNearbyPointer();
+      if (document.hidden && boxSession) cancelToy(false);
       if (isResting()) {
         pauseActivities();
       } else if (state.sleeping) {
@@ -2584,7 +2754,7 @@
       respond({ status: startQuickAction(message.action, message.toyKind || 'yarn') });
     });
     if (!globalThis.harness) {
-      const optionalAtlasUrls = [playAtlasUrl, eatAtlasUrl, gestureAtlasUrl, restAtlasUrl, pickupAtlasUrl];
+      const optionalAtlasUrls = [playAtlasUrl, eatAtlasUrl, gestureAtlasUrl, restAtlasUrl, pickupAtlasUrl, boxAtlasUrl];
       let nextAtlas = 0;
       let prewarmCallback = null;
       let warmingAtlas = null;
