@@ -115,9 +115,10 @@ if (messagesToggle) {
 }
 
 let latestAction = 0;
-for (const [buttonId, action] of [
+for (const [buttonId, action, toyKind] of [
   ['btnGiftNow', 'gift'],
   ['btnToyNow', 'toy'],
+  ['btnFeatherNow', 'toy', 'feather'],
   ['btnPeekNow', 'peekaboo']
 ]) {
   document.getElementById(buttonId).addEventListener('click', async () => {
@@ -126,7 +127,9 @@ for (const [buttonId, action] of [
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (tab?.id != null) {
-        const response = await chrome.tabs.sendMessage(tab.id, { type: 'lovebug:quick-action', action });
+        const response = await chrome.tabs.sendMessage(tab.id, {
+          type: 'lovebug:quick-action', action, ...(toyKind ? { toyKind } : {})
+        });
         if (response?.status) feedback = response.status;
       }
     } catch {

@@ -613,8 +613,9 @@
     return Math.max(0, Math.min(innerHeight - h, y));
   }
 
-  function playYarn() {
+  function playYarn(toyKind = 'yarn') {
     if (!canIdle() || motion.matches) return;
+    const feather = toyKind === 'feather';
 
     // ── Ball is positioned in FIXED screen space so it moves independently of the cat ──
     const ay = parseFloat(anchor.style.top);
@@ -626,15 +627,51 @@
     const spawnSide = catX > maxX - 60 ? -1 : catX < 60 ? 1 : (Math.random() < 0.5 ? -1 : 1);
     const spawnDist = 130 + Math.random() * 70;
     let ballX = Math.max(16, Math.min(innerWidth - 38, catX + 96 + spawnSide * spawnDist));
-    const ballSize = 22;
-    const floorY = clampToyY(catFloor, ballSize);
-    const maxLift = floorY; // The ball can rise anywhere on screen; only the jump is reach-limited.
+    const ballSize = feather ? 48 : 22;
+    // The feather's lure is at (24,24) in its hitbox. The handle extends 36px above it.
+    const floorY = clampToyY(feather ? catFloor - ballSize / 2 : catFloor, ballSize);
+    const maxLift = feather ? Math.max(0, floorY - 36) : floorY;
     let ballY = floorY, fallSpeed = 0;
+    function boundBallX(x) {
+      if (!feather) return clampToyX(x, ballSize);
+      // Leave room for the kitten's centre to come within one paw of either edge.
+      const inset = Math.min(40, Math.max(0, (innerWidth - ballSize) / 2));
+      return Math.max(inset, Math.min(innerWidth - ballSize - inset, x));
+    }
+    if (feather) ballX = boundBallX(ballX - ballSize / 2);
 
     // Ball lives in the shadow root with position:fixed so it's screen-absolute
     const ball = document.createElement('div');
-    ball.className = 'toy-yarn toy-yarn-fixed';
+    ball.className = feather ? 'toy-feather toy-yarn-fixed' : 'toy-yarn toy-yarn-fixed';
     ball.setAttribute('aria-hidden', 'true');
+    if (feather) {
+      ball.title = 'Drag the handle or feather. Lift for a jump and release for a catch.';
+      const ns = 'http://www.w3.org/2000/svg';
+      const wand = document.createElementNS(ns, 'svg');
+      wand.setAttribute('viewBox', '0 0 48 84');
+      wand.setAttribute('aria-hidden', 'true');
+      function ink(d, fill, stroke, width) {
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', fill);
+        path.setAttribute('stroke', stroke);
+        path.setAttribute('stroke-width', String(width));
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        wand.append(path);
+      }
+      // Lure centre (24,60) maps to the controller's (24,24).
+      ink('M38 7 L16 28', 'none', '#684560', 6);
+      ink('M38 7 L16 28', 'none', '#f6c58a', 3);
+      ink('M39 6 L30 15', 'none', '#9562ab', 7);
+      ink('M38 5 L31 12', 'none', '#e4bded', 2);
+      ink('M16 28 C5 39 34 36 26 49', 'none', '#744d75', 1.8);
+      ink('M26 48 Q41 47 38 61 L34 59 L35 64 Q30 70 21 73 Q27 61 26 48Z', '#79d9ce', '#397e87', 1.5);
+      ink('M26 48 Q13 45 11 58 L15 57 L10 63 Q9 71 13 78 Q23 75 29 66 L26 65 L31 62 Q34 53 26 48Z', '#e990bd', '#914d82', 1.7);
+      ink('M26 49 Q24 62 13 77 M22 61 L16 57 M19 68 L26 65', 'none', '#fff0db', 1.7);
+      ink('M23 47 Q27 43 30 48 Q28 53 23 50Z', '#ffcf77', '#986175', 1.4);
+      ball.append(wand);
+    }
     ball.style.cssText = `position:fixed;left:${ballX}px;top:${ballY}px;transition:none`;
     root.append(ball);
 
@@ -650,6 +687,7 @@
       if (chaseFrame !== null) cancelAnimationFrame(chaseFrame);
       clearJump();
       clearYarnLook();
+      if (feather) clearFeatherPose();
       chaseFrame = null;
       releaseBallCapture();
       if (walking) stopWalk(persist && !chasingYarn);
@@ -671,7 +709,9 @@
     const maxRise = Math.max(0, Math.min(120, ay + PET_SIZE * (1 - kittenScale) - 4));
     const pawReach = 104;
     let jump = null, nextJumpAt = 0, lastLeap = null;
-    const reach = 32;
+    const reach = feather ? 58 : 32; // Keep the wand at the extended paw, not over her face.
+    let stalkLeft = 0, stillSince = 0, lastReach = null, featherBeat = null;
+    let stillX = ballX, stillY = ballY, catchSide = 0;
     trackToy(cleanup);
 
     function ownsYarn() {
@@ -694,7 +734,7 @@
 
     function moveBall(e) {
       if (!grip || e.pointerId !== grip.id || !Number.isFinite(e.clientX)) return;
-      const nextX = clampToyX(e.clientX - grip.offset, ballSize);
+      const nextX = boundBallX(e.clientX - grip.offset);
       if (Number.isFinite(e.clientY)) {
         ballY = Math.max(floorY - maxLift, Math.min(floorY, e.clientY - grip.offsetY));
         ball.style.top = ballY + 'px';
@@ -702,7 +742,14 @@
       const radians = (nextX - grip.startX) / (ballSize / 2);
       ballX = nextX;
       ball.style.left = ballX + 'px';
-      ball.style.transform = `${grip.rotation} rotate(${radians}rad)`;
+      if (feather) {
+        if (Math.hypot(ballX - stillX, ballY - stillY) >= 4) {
+          stillX = ballX;
+          stillY = ballY;
+          stillSince = performance.now();
+        }
+        if (lastReach && Math.hypot(ballX - lastReach.x, ballY - lastReach.y) >= 40) lastReach = null;
+      } else ball.style.transform = `${grip.rotation} rotate(${radians}rad)`;
     }
 
     function clearYarnLook() {
@@ -795,6 +842,56 @@
       anchor.classList.add('batting');
     }
 
+    // Feather poses use the same gesture atlas and facing rules as batting.
+    // The chase RAF advances each committed reach once, even during pointer movement.
+    function clearFeatherPose() {
+      featherBeat = null;
+      anchor.classList.remove('feather-pose');
+      anchor.style.removeProperty('--feather-frame');
+      if (activePose === 'batting') clearPose();
+    }
+
+    function featherFrame(frame) {
+      anchor.style.setProperty('--feather-frame', `${-frame * PET_SIZE}px -384px`);
+    }
+
+    function startFeatherBeat(final, gap) {
+      if (walking) stopWalk(false);
+      chaseVelocity = 0;
+      clearGait();
+      clearYarnLook();
+      clearFeatherPose();
+      beginBat();
+      anchor.classList.add('feather-pose');
+      anchor.classList.toggle('facing-left', gap < 0);
+      featherFrame(0);
+      featherBeat = { elapsed: 0, final, pin: final && Math.random() < .5 };
+      if (!final) lastReach = { x: ballX, y: ballY };
+      if (final) ball.style.pointerEvents = 'none';
+    }
+
+    function advanceFeatherBeat(dt) {
+      const beat = featherBeat;
+      beat.elapsed += dt;
+      const elapsed = beat.elapsed;
+      const contact = beat.pin ? .24 : .16;
+      const release = contact + (beat.pin ? .46 : beat.final ? .24 : .12);
+      const end = release + (beat.final ? .32 : .16);
+      // A quick tap recovers to standing. A longer catch holds the extended paw.
+      featherFrame(elapsed < contact * .5 ? 0 : elapsed < contact ? 1 : elapsed < release ? 2 : 3);
+      if (beat.final && elapsed >= contact) {
+        ball.classList.add('feather-caught');
+        if (elapsed >= release) ball.style.opacity = String(Math.max(0, 1 - (elapsed - release) / .3));
+      }
+      if (elapsed < end) return true;
+      clearFeatherPose();
+      if (beat.final) {
+        cancelToy(false);
+        return true;
+      }
+      return false;
+    }
+
     function settleYarn() {
       if (!ownsYarn() || grip) return;
       beginBat();
@@ -823,12 +920,20 @@
       if (grip) toyUntil = Date.now() + 22000;
       if (!grip && ballY < floorY) {
         // Integrate gravity in screen pixels, independently of the kitten's jump.
-        const gravity = 1800;
-        ballY = Math.min(floorY, ballY + fallSpeed * dt + .5 * gravity * dt * dt);
-        fallSpeed = ballY === floorY ? 0 : fallSpeed + gravity * dt;
+        const gravity = feather ? 520 : 1800;
+        const terminal = feather ? 235 : Infinity;
+        ballY = Math.min(floorY, ballY + Math.min(terminal, fallSpeed + .5 * gravity * dt) * dt);
+        fallSpeed = ballY === floorY ? 0 : Math.min(terminal, fallSpeed + gravity * dt);
         ball.style.top = ballY + 'px';
       }
       const gap = ballX + ballSize / 2 - (catX + PET_SIZE / 2);
+      if (feather) {
+        stalkLeft = Math.max(0, stalkLeft - dt);
+        if (featherBeat && advanceFeatherBeat(dt)) {
+          if (ownsYarn()) chaseFrame = requestAnimationFrame(chaseYarn);
+          return;
+        }
+      }
       if (advanceJump(now, dt, gap)) {
         clearYarnLook();
         chaseFrame = requestAnimationFrame(chaseYarn);
@@ -838,14 +943,27 @@
         anchor.classList.add('yarn-look-up');
         anchor.style.setProperty('--yarn-look-mirror', gap < 0 ? '-1' : '1');
       } else clearYarnLook();
-      const target = clampToyX(catX + Math.sign(gap) * Math.max(0, Math.abs(gap) - reach), PET_SIZE);
+      let target = clampToyX(catX + Math.sign(gap) * Math.max(0, Math.abs(gap) - reach), PET_SIZE);
+      const lowFeather = feather && floorY - ballY <= 14;
+      const waitingFeather = lowFeather && grip && now - stillSince >= 180 && stalkLeft === 0;
+      if (feather && (!grip || waitingFeather)) {
+        // Align the paw with the lure, including releases directly under the kitten.
+        const centre = ballX + ballSize / 2 - PET_SIZE / 2;
+        let side = catchSide || (gap < 0 ? -1 : 1);
+        const near = clampToyX(centre - side * reach, PET_SIZE);
+        const far = clampToyX(centre + side * reach, PET_SIZE);
+        if (Math.abs(centre - near) + 1 < Math.abs(centre - far)) side *= -1;
+        if (!grip) catchSide = side;
+        target = clampToyX(centre - side * reach, PET_SIZE);
+      }
       const remaining = target - catX;
 
       if (Math.abs(remaining) > .01) {
         const direction = Math.sign(remaining);
         if (!walking || chaseVelocity * direction < 0) chaseVelocity = 0;
         const brakingSpeed = Math.sqrt(2 * acceleration * Math.abs(remaining));
-        chaseVelocity = direction * Math.min(chaseSpeed, brakingSpeed, Math.abs(chaseVelocity) + acceleration * dt);
+        const speed = feather && grip && stalkLeft > 0 && floorY - ballY < 40 ? 76 : chaseSpeed;
+        chaseVelocity = direction * Math.min(speed, brakingSpeed, Math.abs(chaseVelocity) + acceleration * dt);
         const step = direction * Math.min(Math.abs(remaining), Math.abs(chaseVelocity) * dt);
         if (step !== 0) {
           walking = true;
@@ -860,7 +978,10 @@
         }
       } else {
         if (walking) stopWalk(false);
-        if (!grip) {
+        if (feather && Math.abs(gap) <= reach + 1 &&
+            ((!grip && ballY === floorY) || (waitingFeather && !lastReach))) {
+          startFeatherBeat(!grip, gap);
+        } else if (!grip && !feather) {
           if (ballY === floorY) settleYarn();
           else chaseFrame = requestAnimationFrame(chaseYarn);
           return;
@@ -883,7 +1004,7 @@
       const rendered = getComputedStyle(ball);
       const liveX = parseFloat(rendered.left);
       const rotation = rendered.transform === 'none' ? '' : rendered.transform;
-      if (Number.isFinite(liveX)) ballX = clampToyX(liveX, ballSize);
+      if (Number.isFinite(liveX)) ballX = boundBallX(liveX);
       grip = {
         id: e.pointerId, offset: e.clientX - ballX,
         offsetY: Number.isFinite(e.clientY) ? e.clientY - ballY : ballSize / 2,
@@ -892,6 +1013,16 @@
       fallSpeed = 0;
       chaseVelocity = 0;
       if (!jump) lastLeap = null;
+      if (feather) {
+        clearFeatherPose();
+        ball.classList.remove('feather-floating', 'feather-caught');
+        stalkLeft = .65;
+        stillSince = performance.now();
+        stillX = ballX;
+        stillY = ballY;
+        lastReach = null;
+        catchSide = 0;
+      }
 
       // Take over this same ball. Keep its registered cleanup for every
       // existing interruption path, but retire the autonomous sequence.
@@ -931,8 +1062,14 @@
       moveBall(e);
       releaseBallCapture();
       // Allow enough time to physically reach a distant release point.
+      if (feather) {
+        stalkLeft = 0;
+        catchSide = 0;
+        if (ballY < floorY) ball.classList.add('feather-floating');
+      }
       const distance = Math.abs(ballX + ballSize / 2 - catX - PET_SIZE / 2);
-      const timeout = 4000 + Math.ceil(distance / chaseSpeed * 1000);
+      const floatTime = feather ? Math.ceil((floorY - ballY) / 235 * 1000) : 0;
+      const timeout = 4000 + Math.ceil(distance / chaseSpeed * 1000) + floatTime;
       toyUntil = walkUntil = Date.now() + timeout;
       t(() => { if (ownsYarn() && !grip) cancelToy(false); }, timeout);
     });
@@ -946,6 +1083,21 @@
     ball.addEventListener('lostpointercapture', cancelBallPointer);
     ball.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
     ball.addEventListener('dblclick', e => { e.preventDefault(); e.stopPropagation(); });
+
+    if (feather) {
+      // A manual wand waits for its first grab. No autonomous roll or pursuit.
+      activePose = ballX + ballSize / 2 < catX + PET_SIZE / 2 ? 'look-left' : 'look';
+      anchor.classList.add(activePose);
+      t(() => {
+        if (!ownsYarn() || grip) return;
+        clearPose();
+        beginBat();
+        anchor.classList.add('feather-pose');
+        featherFrame(0);
+      }, 480);
+      t(() => { if (ownsYarn() && !grip) cancelToy(false); }, 18000);
+      return;
+    }
 
     // ── Helper: smoothly walk cat toward a target X over `dur` ms ──
     // In the test harness there is no RAF advancement during setTimeout chains,
@@ -1258,6 +1410,11 @@
 
   function tryStartToy(preferredKind) {
     if (!canIdle() || motion.matches) return;
+    // The wand is available only by explicit request.
+    if (preferredKind === 'feather') {
+      playYarn('feather');
+      return;
+    }
     // Pick a toy; yarn is the lively chase toy so weight it heavily
     const toys = ['yarn', 'butterfly', 'heart'];
     let kind = preferredKind;
@@ -1865,6 +2022,9 @@
   globalThis.__lovebugGift = tryStartGift;
 
   function startQuickAction(action, toyKind) {
+    if (action === 'toy' && toyKind === 'feather' && stroke?.active) {
+      return 'Finish petting your kitten before starting the feather wand.';
+    }
     endStroke();
     syncQuiet();
     resetRoutine(true);
@@ -1886,6 +2046,7 @@
 
     if (action === 'toy') {
       tryStartToy(toyKind);
+      if (toyCleanup && toyKind === 'feather') return 'Drag the handle or feather. Lift for a jump, then release for a catch!';
       if (toyCleanup) return 'Playtime started with kitten! 🐾';
     } else if (action === 'gift') {
       tryStartGift();

@@ -237,6 +237,16 @@
 .toy-yarn-fixed.yarn-controlled{animation:none}
 .toy-yarn-fixed.yarn-held{cursor:grabbing}
 
+/* Feather lure centre is (24,24). The handle shares the same local pointer target. */
+.toy-feather{width:48px;height:48px;overflow:visible;background:none;line-height:0}
+.toy-feather>svg{position:absolute;left:0;top:-36px;width:48px;height:84px;overflow:visible;pointer-events:none;transform-origin:24px 60px;transform:scale(.8);filter:drop-shadow(0 1px 1px #49304755)}
+.toy-feather::before{content:'';position:absolute;left:0;right:0;top:-36px;height:36px;pointer-events:inherit}
+@media(prefers-reduced-motion:no-preference){
+  .toy-feather.feather-floating>svg{animation:feather-drift 640ms ease-in-out infinite alternate}
+  .toy-feather.feather-caught>svg{animation:none;transform:scale(.8) rotate(-13deg);transition:transform 120ms ease-out}
+}
+@keyframes feather-drift{from{transform:scale(.8) rotate(-10deg)}to{transform:scale(.8) rotate(12deg)}}
+
 /* Interactive yarn jump: 4 x 2 drawn poses at 192 logical pixels per cell. */
 @media(prefers-reduced-motion:no-preference){
   .anchor.yarn-look-up:not(.yarn-jump) .sprite{ animation:none;background-image:var(--play-atlas)!important;background-size:768px 384px;background-position:0 0;transform:scaleX(var(--yarn-look-mirror,1)); }
@@ -265,6 +275,11 @@
 }
 .anchor.batting.facing-left .sprite,
 .anchor.reach-left .sprite{transform:scaleX(-1)}
+.anchor.batting.feather-pose .sprite{
+  animation:none;
+  transition:none;
+  background-position:var(--feather-frame,0px -384px);
+}
 @keyframes hd-paw-bat{
   0% {background-position:0 -384px}
   20% {background-position:-192px -384px}
