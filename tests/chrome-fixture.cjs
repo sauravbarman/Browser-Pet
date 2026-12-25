@@ -84,7 +84,7 @@ async function localPage(t) {
 
 async function openChrome(profile) {
   const chrome = spawn(browser, [
-    '--headless', '--no-first-run', '--no-default-browser-check', '--disable-gpu',
+    ...(process.env.LOVEBUG_HEADED === '1' ? ['--window-size=1280,900'] : ['--headless']), '--no-first-run', '--no-default-browser-check', '--disable-gpu',
     '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding', '--enable-unsafe-extension-debugging',
     '--remote-debugging-pipe', '--user-data-dir=' + profile.path,

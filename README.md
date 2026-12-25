@@ -49,7 +49,11 @@ With Node.js 24 and Chrome installed, run the tests from the repository root:
 node --test --test-concurrency=1 tests/*.test.cjs
 ```
 
-The suite covers popup actions, animation, Quiet Mode, reduced motion, state across tabs and browser restarts, and recovery from interrupted activity. Set `LOVEBUG_TEST_BROWSER` to the full Chrome executable path for a nonstandard installation. Run `node tests/observe-idle.cjs` for the separate ten-minute observation in a disposable profile. Set `LOVEBUG_IDLE_REPORT` to save its timeline.
+The suite covers popup actions, animation, Quiet Mode, reduced motion, state across tabs and browser restarts, and recovery from interrupted activity. Set `LOVEBUG_TEST_BROWSER` to the full Chrome executable path for a nonstandard installation. Run `node tests/observe-idle.cjs` for the separate ten-minute observation in a disposable profile. Set `LOVEBUG_IDLE_REPORT` to save its timeline. For a local review candidate, set `LOVEBUG_HEADED=1` to run in a real visible Chrome window (keep that disposable window foreground), and `LOVEBUG_VISUAL_DIR` to capture timestamped screenshots.
+
+## Local review candidate (unreleased)
+
+The next behavior update lets Lovebug explore different locations and settle there. She investigates a destination before grooming, playing, or resting. Calm favors quieter gestures and infrequent visits, Normal balances exploration with calm moments, and Playful explores and plays more. Autonomous visits remain local to the foreground tab; only manual drag placement follows other tabs and browsing restarts. The existing kitten art and settings are unchanged.
 
 ## Customize
 

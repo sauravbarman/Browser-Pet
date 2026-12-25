@@ -4,9 +4,9 @@
   globalThis.__littleLovebug = true;
   const PET_SIZE = 192; // Sprite cell; the visible sitting kitten is about 160px tall.
   const activityPresets = {
-    calm: { gap: [16000, 24000], outingEvery: 0, noteAfter: 150000 },
-    normal: { gap: [8000, 14000], outingEvery: 5, noteAfter: 90000 },
-    playful: { gap: [5000, 9000], outingEvery: 3, noteAfter: 60000 }
+    calm: { gap: [16000, 24000], roam: [45000, 70000], distance: [95, 180], speed: [48, 62], play: .12, nap: [95000, 145000], noteAfter: 150000 },
+    normal: { gap: [8000, 14000], roam: [12000, 23000], distance: [150, 360], speed: [65, 90], play: .46, nap: [105000, 145000], noteAfter: 90000 },
+    playful: { gap: [5000, 9000], roam: [5000, 11000], distance: [230, 470], speed: [85, 125], play: .72, nap: [115000, 160000], noteAfter: 60000 }
   };
   const defaults = {
     name: 'Lovebug',
@@ -33,7 +33,18 @@
   let actionButtons = {}, clickTimer = null;
   let toyCleanup = null, lastToyKind = null;
   let toyUntil = 0, walkUntil = 0, poseUntil = 0, reactionUntil = 0, bubbleUntil = 0;
-  let idleDue = 0, nextNap = Date.now() + 120000, nextOutingIsToy = false;
+  let idleDue = 0, nextNap = Date.now() + 105000;
+  // Visits belong to the foreground tab, not to the shared manual placement.
+  let routineStage = 'ready', nextRoamAt = Date.now() + 3500, recentStops = [];
+  let roamInProgress = false;
+  const between = ([min, max]) => min + Math.random() * (max - min);
+  function resetRoutine(userAction = false) {
+    if (globalThis.harness) return;
+    routineStage = 'ready';
+    roamInProgress = false;
+    const preset = activityPresets[state.activity];
+    nextRoamAt = Date.now() + (userAction ? Math.max(7000, between(preset.roam) / 2) : between(preset.roam));
+  }
   let idleGestures = [];
   let quietReason = null;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -140,7 +151,8 @@
   async function save(patch) {
     if ('sleeping' in patch && !('wakeAt' in patch)) patch = { ...patch, wakeAt: null };
     // Capture the visible walk position before rendering any changed preference.
-    if (stopWalk(false)) patch = { position: state.position, ...patch };
+    if (stopWalk(false) && globalThis.harness) patch = { position: state.position, ...patch };
+    resetRoutine(true);
     clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
     state = clean({ ...state, ...patch }); render();
     await store(patch);
@@ -173,6 +185,7 @@
   }
   function pauseActivities() {
     clearTimeout(clickTimer);
+    resetRoutine(true);
     stopWalk(); stopDrag(); clearPose(); endReaction(); cancelToy(); cancelPeekaboo(true); cancelGift();
     panel.hidden = bubble.hidden = true;
     kitten.setAttribute('aria-expanded', 'false');
@@ -214,7 +227,9 @@
     rememberPixels(parseFloat(anchor.style.left), parseFloat(anchor.style.top));
     anchor.classList.remove('walking', 'facing-left');
     position();
-    if (persist) void store({ position: { ...state.position } });
+    // In production only manual placement is shared across tabs/restarts.
+    if (persist && globalThis.harness) void store({ position: { ...state.position } });
+    if (roamInProgress) resetRoutine();
     return true;
   }
   function stopDrag() {
@@ -778,7 +793,7 @@
     if (persist) {
       rememberPixels(parseFloat(anchor.style.left), parseFloat(anchor.style.top));
       position();
-      void store({ position: { ...state.position } });
+      if (globalThis.harness) void store({ position: { ...state.position } });
     }
     return true;
   }
@@ -1300,6 +1315,7 @@
 
   function startQuickAction(action, toyKind) {
     syncQuiet();
+    resetRoutine(true);
     if (document.hidden) return 'Switch to the tab where you want to play.';
     if (quietReason === 'fullscreen') return 'Exit full screen to use this action.';
     if (quietReason === 'editing') return 'Leave the text field to play with your kitten.';
@@ -1360,18 +1376,28 @@
     let retry = false;
     if (!isResting()) {
       recoverActivities(now);
-      if (shouldGift()) {
+      const foreground = document.hasFocus();
+      if (foreground && shouldGift()) {
         tryStartGift();
-      } else if (canIdle()) {
+      } else if (foreground && canIdle()) {
         idleCount++;
-        if (now >= nextNap) {
-          nextNap = now + 130000 + Math.random() * 20000;
+        if (routineStage === 'investigate') {
+          curiousLook();
+          routineStage = 'choose';
+        } else if (routineStage === 'choose') {
+          if (Math.random() < preset.play) {
+            if (shouldPeekaboo() && Math.random() < .25) tryStartPeekaboo();
+            else tryStartToy();
+          } else pose('grooming', 2100);
+          routineStage = 'settle';
+        } else if (routineStage === 'settle') {
+          pose(Math.random() < .55 ? 'tail-swish' : 'yawning', 1650);
+          resetRoutine();
+        } else if (now >= nextNap) {
+          nextNap = now + between(preset.nap);
           save({ sleeping: true, wakeAt: now + 12000 + Math.random() * 5000 });
-        } else if (preset.outingEvery && idleCount % preset.outingEvery === 0) {
-          if (nextOutingIsToy && shouldPeekaboo()) tryStartPeekaboo();
-          else if (nextOutingIsToy) tryStartToy();
-          else walk();
-          nextOutingIsToy = !nextOutingIsToy;
+        } else if (now >= nextRoamAt) {
+          if (!explore(preset)) { idleGesture(); resetRoutine(); }
         } else {
           const message = now - lastMessage >= preset.noteAfter && Math.random() < .3 ? randomMessage() : undefined;
           if (message !== undefined && say(message)) {
@@ -1379,16 +1405,19 @@
             lastMessage = now;
           } else idleGesture();
         }
-      } else retry = !state.sleeping && !motion.matches;
+      } else retry = foreground && !state.sleeping && !motion.matches;
     }
-    schedule(retry);
+    schedule(retry || roamInProgress);
   }
 
   function schedule(retry = false) {
     clearTimeout(idleTimer);
     if (!globalThis.harness) {
-      const [min, max] = activityPresets[state.activity].gap;
-      const delay = retry ? 2000 : min + Math.random() * (max - min);
+      const preset = activityPresets[state.activity];
+      let delay = retry ? 1000 : routineStage !== 'ready' ? 2400 + Math.random() * 1400 : between(preset.gap);
+      if (!retry && routineStage === 'ready' && !state.sleeping && !motion.matches && document.hasFocus()) {
+        delay = Math.min(delay, Math.max(1200, nextRoamAt - Date.now()));
+      }
       idleDue = Date.now() + delay;
       idleTimer = setTimeout(runIdle, delay);
       return;
@@ -1420,6 +1449,59 @@
       schedule();
     }, 3500 + Math.random() * 4000);
   }
+  function explore(preset) {
+    if (!canIdle() || !document.hasFocus()) return false;
+    const x = parseFloat(anchor.style.left), y = parseFloat(anchor.style.top);
+    const maxX = Math.max(0, innerWidth - PET_SIZE), maxY = Math.max(0, innerHeight - PET_SIZE);
+    if (maxX < 36) return false;
+    const desired = Math.min(maxX, between(preset.distance));
+    const clamp = (v, max) => Math.max(0, Math.min(max, v));
+    const candidates = [];
+    // Mostly keep to the current lane; small diagonal visits near the edges.
+    for (const direction of [-1, 1]) {
+      for (const scale of [.75, 1, 1.25]) {
+        const tx = clamp(x + direction * desired * scale, maxX);
+        const ty = maxY > 160 && (tx < maxX * .22 || tx > maxX * .78) && Math.random() < .5
+          ? clamp(y + (Math.random() < .5 ? -1 : 1) * Math.min(65, maxY * .12), maxY) : y;
+        const distance = Math.hypot(tx - x, ty - y);
+        if (Math.abs(tx - x) < Math.min(55, maxX * .25)) continue;
+        const novelty = recentStops.length ? Math.min(...recentStops.map(stop => Math.hypot(tx - stop.x * maxX, ty - stop.y * maxY))) : desired;
+        const edge = tx < maxX * .12 || tx > maxX * .88;
+        candidates.push({ x: tx, y: ty, distance, score: novelty * .8 + Math.random() * desired * .7 + (edge ? 15 : 0) });
+      }
+    }
+    const target = candidates.sort((a, b) => b.score - a.score)[0];
+    if (!target) return false;
+    recentStops.push({ x: maxX ? x / maxX : 0, y: maxY ? y / maxY : 0 });
+    if (recentStops.length > 4) recentStops.shift();
+    walking = roamInProgress = true;
+    anchor.classList.add('walking');
+    anchor.classList.toggle('facing-left', target.x < x);
+    const generation = ++walkGeneration;
+    const duration = Math.max(650, target.distance / between(preset.speed) * 1000);
+    const started = performance.now();
+    walkUntil = Date.now() + duration + 1000;
+    function frame(now) {
+      if (generation !== walkGeneration || !walking) return;
+      if (isResting() || !document.hasFocus() || state.sleeping || motion.matches || !panel.hidden || dragging || activePose || reactionKind || typing()) {
+        stopWalk(false); return;
+      }
+      const progress = Math.min(1, Math.max(0, (now - started) / duration));
+      const eased = progress * progress * (3 - 2 * progress);
+      rememberPixels(x + (target.x - x) * eased, y + (target.y - y) * eased);
+      position();
+      if (progress < 1) walkFrame = requestAnimationFrame(frame);
+      else {
+        roamInProgress = false;
+        stopWalk(false);
+        routineStage = 'investigate';
+        schedule();
+      }
+    }
+    walkFrame = requestAnimationFrame(frame);
+    return true;
+  }
+
   function walk() {
     if (!canIdle()) return;
     walking = true; anchor.classList.add('walking');
@@ -1504,6 +1586,7 @@
     kitten.addEventListener('pointerenter', curiousLook);
     kitten.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
+      resetRoutine(true);
       const wasPeeking = Boolean(peekaboo);
       stopWalk(); clearPose(); endReaction(); cancelToy(); cancelPeekaboo(true); cancelGift();
       if (wasPeeking) position();
@@ -1526,6 +1609,7 @@
       if (e.detail > 1) return;
       clearTimeout(clickTimer);
       const openMenu = () => {
+        resetRoutine(true);
         stopWalk(); clearPose(); cancelPeekaboo(true); cancelGift();
         if (state.sleeping) wakePet();
         panel.hidden = !panel.hidden; bubble.hidden = true; kitten.setAttribute('aria-expanded', String(!panel.hidden)); position();
@@ -1547,6 +1631,7 @@
     document.addEventListener('fullscreenchange', syncQuiet, true);
     addEventListener('pageshow', syncQuiet);
     addEventListener('resize', () => {
+      resetRoutine(true);
       stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
       stopDrag();
       position();
@@ -1563,6 +1648,7 @@
     });
     motion.addEventListener('change', () => {
       if (motion.matches) {
+        resetRoutine(true);
         stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
         // Clear pose change timer when motion is reduced
         clearTimeout(sleepPoseTimer); sleepPoseTimer = null;
@@ -1583,19 +1669,35 @@
       // may still update name, happiness and visibility without moving the kitten.
       if (dragging || patch.position?.writer === positionWriter) delete patch.position;
       else if ('position' in patch) {
+        resetRoutine(true);
+        recentStops = [];
         cancelPeekaboo(false); cancelToy(false); stopWalk(false);
       }
-      if (patch.hidden || patch.sleeping || patch.surpriseGifts === false) { stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift(); }
+      if (patch.hidden || patch.sleeping || patch.surpriseGifts === false) { resetRoutine(true); stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift(); }
       const previousActivity = state.activity;
       const previousGiftFrequency = state.giftFrequency;
       state = clean({ ...state, ...patch }); render();
       if (state.giftFrequency !== previousGiftFrequency) giftCooldown = getGiftInterval(state.giftFrequency);
-      if (state.activity !== previousActivity) { idleCount = 0; schedule(); }
+      if (state.activity !== previousActivity) {
+        idleCount = 0;
+        if (roamInProgress) stopWalk(false);
+        resetRoutine();
+        nextRoamAt = Math.max(nextRoamAt, Date.now() + activityPresets[state.activity].gap[1] + 1000);
+        schedule();
+      }
     });
     chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       if (message?.type !== 'lovebug:quick-action' || !['toy', 'gift', 'peekaboo'].includes(message.action)) return;
       respond({ status: startQuickAction(message.action, message.toyKind || 'yarn') });
     });
+    if (!globalThis.harness) {
+      const preset = activityPresets[state.activity];
+      nextRoamAt = Date.now() + (state.activity === 'calm' ? between(preset.roam) : state.activity === 'playful' ? 10000 : 15000);
+      addEventListener('blur', () => {
+        if (roamInProgress) stopWalk(false);
+        if (routineStage !== 'ready') resetRoutine(true);
+      });
+    }
     schedule();
     // Recover stalled transitions or a dropped idle timer without requiring input.
     setInterval(() => {

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - Local review candidate
+
+### Changed
+* Autonomous exploration now visits varied locations within the viewport using the existing walking artwork and settles in place.
+* Connected routines progress from walking to curiosity, grooming or play, rest, and occasional timed naps. Calm travels less; Normal balances companionship and exploration; Playful makes more frequent, longer excursions.
+* Autonomous movement stays local to the foreground tab. A deliberate drag remains the shared manual placement across tabs and restarts. Manual care, Sleep/Hide, Quiet Mode, and reduced motion retain priority.
+
+### Verification
+* Added unpacked Chrome regressions for genuine exploration, manual placement, cross-tab interruption, activity presets, resize, and reduced motion.
+* The optional ten-minute observation can save timestamped screenshots plus sampled positions and activity transitions.
+
 ## [1.4.0] - 2026-12-25
 
 ### Added
