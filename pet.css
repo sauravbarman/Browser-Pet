@@ -43,6 +43,8 @@
 /* Pixel-art atlas: 4 columns x 5 rows of 192px transparent cells.
    Rows: sitting, blinking, walking right, sleeping, petting. */
 .anchor,.kitten{width:192px;height:192px}
+/* Keep the animation grid and position math at 192px. Scale the pet and its hit area together. */
+.kitten{position:absolute;inset:auto 0 0;margin-inline:auto;zoom:.85}
 .sprite{display:block;width:192px;height:192px;background-repeat:no-repeat;background-size:768px 960px;image-rendering:pixelated;pointer-events:none;animation:sprite-idle 5.4s step-end infinite;transform-origin:50% 95%}
 .blink .sprite{background-position-y:-192px;animation:sprite-frames .64s steps(4) infinite}
 .walking .sprite{background-position-y:-384px;animation:sprite-frames .56s steps(4) infinite}

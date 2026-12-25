@@ -129,6 +129,18 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
   await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }, page.sessionId);
   const shadow = await waitFor(petShadow, 'kitten on the webpage');
   const { object } = await call('DOM.resolveNode', { backendNodeId: shadow.backendNodeId }, page.sessionId);
+  const footprint = await call('Runtime.callFunctionOn', {
+    objectId: object.objectId,
+    functionDeclaration: `function () {
+      const anchor = this.querySelector('.anchor').getBoundingClientRect();
+      const kitten = this.querySelector('.kitten').getBoundingClientRect();
+      return { width: kitten.width, centered: (kitten.left + kitten.right - anchor.left - anchor.right) / 2, baseline: kitten.bottom - anchor.bottom };
+    }`,
+    returnByValue: true
+  }, page.sessionId);
+  assert.deepEqual(Object.fromEntries(Object.entries(footprint.result.value)
+    .map(([key, value]) => [key, Math.round(value)])), { width: 163, centered: 0, baseline: 0 });
+  assert.equal(await evaluate(popup, 'document.querySelector("img").getBoundingClientRect().width'), 105);
   await call('Runtime.callFunctionOn', {
     objectId: object.objectId,
     functionDeclaration: `function () {

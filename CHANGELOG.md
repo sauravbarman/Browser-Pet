@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.4] - 2026-12-25
+
+### Changed
+* Made Lovebug about 15% smaller on webpages and in the popup.
+* Blended the dark outer edge into the fur across every animation frame. The popup and Chrome toolbar use the matching sitting frame.
+
 ## [1.3.3] - 2026-11-08
 
 ### Added & Enhanced

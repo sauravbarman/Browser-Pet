@@ -2,12 +2,12 @@
 
 <div align="center">
 
-<img src="pet-sitting.png" width="140" alt="Little Lovebug sitting pixel-art kitten" />
+<img src="pet-sitting.png" width="119" alt="Little Lovebug sitting pixel-art kitten" />
 
 ### *A tiny, original pixel-art kitten carrying a little extra love through your day.*
 
 [![Manifest V3](https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](manifest.json)
-[![Version](https://img.shields.io/badge/Version-1.3.3-F472B6?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.3.4-F472B6?style=flat-square)](CHANGELOG.md)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-34D399?style=flat-square)]()
 [![100% Offline](https://img.shields.io/badge/Network-100%25_Offline-A78BFA?style=flat-square)]()
 [![Privacy First](https://img.shields.io/badge/Privacy-100%25_Local-FBBF24?style=flat-square)]()
@@ -85,7 +85,7 @@ Everything runs completely locally within your browser. There are **zero trackin
 
 * **Love Notes**: Open [`messages.js`](messages.js) and edit the text strings. You can add your own personal notes and customize the time-of-day greetings.
 * **Character Atlas**: Artwork lives in [`pet-sprites.png`](pet-sprites.png) (a 768 × 960 transparent PNG containing 20 animation cells of 192 × 192 px).
-* **Toolbar Art**: The sitting kitten icon is located at [`pet-sitting.png`](pet-sitting.png).
+* **Popup & Toolbar Art**: [`pet-sitting.png`](pet-sitting.png) uses the first sitting frame from the atlas.
 * **Styles & Animations**: Custom CSS animations and theme styling can be modified in [`pet.css`](pet.css).
 
 ---
