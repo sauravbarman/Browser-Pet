@@ -24,6 +24,9 @@
   let state = { ...defaults }, host, root, anchor, kitten, panel, bubble, reaction, title, meter, status;
   let dragging = null, moved = false, walking = false, walkFrame = null, walkGeneration = 0;
   let activePose = null, poseTimer, reactionKind = null;
+  const greetingAbsence = 110000, greetingCooldown = 300000, greetingWindow = 18000;
+  let greetingForeground = false, awaySince = null, wokeWhileAway = false, lastGreetingAt = -Infinity;
+  let pendingGreeting = null, greetingTimer = null, greetingPhase = null;
   let pickupTimer, draggedClick = false;
   let curiousDirection = 'right', lastPetReaction = -1;
   const petReactions = [
@@ -148,7 +151,7 @@
   function canStroke() {
     return !isResting() && !state.sleeping && !motion.matches && document.hasFocus() &&
       !document.fullscreenElement && !typing() && panel.hidden && bubble.hidden &&
-      !dragging && !walking && !reactionKind && !toyCleanup && !chasingYarn &&
+      !dragging && !walking && (!reactionKind || greetingPhase !== null) && !toyCleanup && !chasingYarn &&
       !peekaboo && !currentGift && performance.now() >= menuPendingUntil &&
       (!activePose || activePose === 'curious-left' || activePose === 'curious-right');
   }
@@ -208,6 +211,7 @@
       const travel = (s[s.axis] - s.extreme) * s.direction;
       if (travel > 0) s.extreme = s[s.axis];
       if (travel > -18 || now - s.start < 220) return;
+      cancelGreeting();
       clearTimeout(strokeTimer);
       clearPose();
       s.active = true;
@@ -239,7 +243,7 @@
     clearTimeout(autoWakeTimer);
     if (!state.sleeping || state.wakeAt === null || isResting()) return;
     autoWakeTimer = setTimeout(() => {
-      if (state.sleeping && !isResting() && !dragging && panel.hidden && Date.now() >= state.wakeAt) wakePet();
+      if (state.sleeping && !isResting() && !dragging && panel.hidden && Date.now() >= state.wakeAt) wakePet(true);
       else scheduleAutoWake(250);
     }, Math.min(24000, Math.max(retryDelay, state.wakeAt - Date.now())));
   }
@@ -327,7 +331,8 @@
       purrEnabled: data.purrEnabled === true
     };
   }
-  async function save(patch) {
+  async function save(patch, { autonomous = false } = {}) {
+    if (!autonomous) cancelGreeting();
     endPickup();
     endStroke();
     if ('sleeping' in patch && !('wakeAt' in patch)) patch = { ...patch, wakeAt: null };
@@ -365,6 +370,7 @@
     render();
   }
   function pauseActivities() {
+    cancelGreeting();
     endStroke(); releasePurr();
     menuPendingUntil = 0;
     clearTimeout(clickTimer);
@@ -462,6 +468,7 @@
   }
   function render() {
     if (!host) return;
+    if (state.hidden || (state.sleeping && state.wakeAt === null)) cancelGreeting();
     if (boxSession && (isResting() || state.hidden || state.sleeping || motion.matches)) cancelToy(false);
     if (isResting() || state.sleeping) { endStroke(); releasePurr(); }
     // Track sleeping state before DOM update to detect transitions
@@ -542,6 +549,7 @@
   }
   function endReaction() {
     clearTimeout(reactionTimer);
+    greetingPhase = null;
     if (reactionKind === 'pickup' || reactionKind === 'landing') {
       clearTimeout(pickupTimer);
       anchor.classList.remove('pickup', 'pickup-still', 'landing');
@@ -572,7 +580,73 @@
     }
     for (const symbol of symbols) reaction.append(el('span', 'particle', symbol));
     reactionUntil = Date.now() + 3200;
-    reactionTimer = setTimeout(endReaction, 3200);
+    reactionTimer = setTimeout(finishReaction, 3200);
+  }
+  function finishReaction() {
+    const finishGreetingStretch = greetingPhase === 'waking';
+    endReaction();
+    if (finishGreetingStretch && greetingAllowed() && greetingReady()) startGreetingReaction('petting');
+  }
+  function isGreetingForeground() {
+    return document.visibilityState === 'visible' && document.hasFocus();
+  }
+  function greetingAllowed() {
+    return isGreetingForeground() && !isResting() && !motion.matches && !typing() &&
+      !document.fullscreenElement && !(state.sleeping && state.wakeAt === null);
+  }
+  function greetingReady() {
+    return !stroke && !boxSession && !chasingYarn && performance.now() >= menuPendingUntil && canIdle();
+  }
+  function clearPendingGreeting() {
+    clearTimeout(greetingTimer);
+    greetingTimer = null;
+    pendingGreeting = null;
+  }
+  function cancelGreeting() {
+    clearPendingGreeting();
+    if (greetingPhase !== null) endReaction();
+  }
+  function startGreetingReaction(kind) {
+    react(kind);
+    greetingPhase = kind;
+  }
+  function checkGreeting() {
+    greetingTimer = null;
+    if (!pendingGreeting) return;
+    const now = performance.now();
+    const remaining = pendingGreeting.deadline - now;
+    if (remaining <= 0 || !greetingAllowed() || (state.sleeping && state.wakeAt - Date.now() >= remaining)) {
+      clearPendingGreeting();
+      return;
+    }
+    if (reactionKind === 'waking') pendingGreeting.happyOnly = true;
+    if (!greetingReady()) {
+      greetingTimer = setTimeout(checkGreeting, Math.min(250, remaining));
+      return;
+    }
+    const kind = pendingGreeting.happyOnly ? 'petting' : 'waking';
+    clearPendingGreeting();
+    lastGreetingAt = now;
+    startGreetingReaction(kind);
+  }
+  function syncGreetingForeground() {
+    const foreground = isGreetingForeground();
+    if (foreground === greetingForeground) return;
+    greetingForeground = foreground;
+    const now = performance.now();
+    if (!foreground) {
+      cancelGreeting();
+      awaySince = now;
+      wokeWhileAway = false;
+      return;
+    }
+    const wasAwayLongEnough = awaySince !== null && now - awaySince >= greetingAbsence;
+    const happyOnly = wokeWhileAway || state.sleeping || reactionKind === 'waking';
+    awaySince = null;
+    wokeWhileAway = false;
+    if (!wasAwayLongEnough || now - lastGreetingAt < greetingCooldown || !greetingAllowed()) return;
+    pendingGreeting = { deadline: now + greetingWindow, happyOnly };
+    greetingTimer = setTimeout(checkGreeting, 0);
   }
   function pose(cls, duration) {
     if (!canIdle()) return false;
@@ -625,8 +699,12 @@
       nearbyLookAt = now + between([9000, 13000]);
     }
   }
-  function wakePet() {
-    save({ sleeping: false });
+  function wakePet(autonomous = false) {
+    if (autonomous) {
+      if (awaySince !== null) wokeWhileAway = true;
+      if (pendingGreeting) pendingGreeting.happyOnly = true;
+    }
+    save({ sleeping: false }, { autonomous });
     react('waking');
   }
   function clearPose() {
@@ -2252,6 +2330,7 @@
   globalThis.__lovebugGift = tryStartGift;
 
   function startQuickAction(action, toyKind) {
+    cancelGreeting();
     const wantsBox = action === 'toy' && toyKind === 'box';
     if (wantsBox && (stroke || dragging || reactionKind === 'pickup' || performance.now() < menuPendingUntil)) {
       return 'Finish interacting with your kitten before opening the cozy box.';
@@ -2319,9 +2398,9 @@
     if (walking && !peekaboo && !toyCleanup && now >= walkUntil) stopWalk();
     if (currentGift && now >= currentGift.until) cancelGift();
     if (activePose && !toyCleanup && !currentGift && !peekaboo && now >= poseUntil) clearPose();
-    if (reactionKind && now >= reactionUntil) endReaction();
+    if (reactionKind && now >= reactionUntil) finishReaction();
     if (!bubble.hidden && !currentGift && now >= bubbleUntil) bubble.hidden = true;
-    if (state.sleeping && state.wakeAt !== null && now >= state.wakeAt && !dragging && panel.hidden) wakePet();
+    if (state.sleeping && state.wakeAt !== null && now >= state.wakeAt && !dragging && panel.hidden) wakePet(true);
   }
 
   function runIdle() {
@@ -2367,7 +2446,7 @@
   function startRoutineNap(now, preset) {
     napWalkTried = false;
     nextNap = now + between(preset.nap);
-    save({ sleeping: true, wakeAt: now + 12000 + Math.random() * 5000 });
+    save({ sleeping: true, wakeAt: now + 12000 + Math.random() * 5000 }, { autonomous: true });
   }
 
   function nearbyNapTarget() {
@@ -2564,7 +2643,7 @@
         stopWalk(false); clearPose();
         tryStartToy('yarn');
       },
-      'Sleep': () => save({ sleeping: true }), 'Wake up': wakePet,
+      'Sleep': () => save({ sleeping: true }), 'Wake up': () => wakePet(),
       'Rename': () => { rename.hidden = !rename.hidden; input.value = state.name; position(); if (!rename.hidden) input.focus(); },
       'Hide': () => save({ hidden: true })
     };
@@ -2596,6 +2675,7 @@
     }
     kitten.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
+      cancelGreeting();
       draggedClick = false;
       resetRoutine(true);
       const wasPeeking = Boolean(peekaboo);
@@ -2640,6 +2720,7 @@
     kitten.addEventListener('click', e => {
       if (moved && e.detail !== 0) { moved = false; return; }
       if (e.detail > 1) return;
+      cancelGreeting();
       endPickup();
       endStroke();
       unlockPurr(e);
@@ -2669,18 +2750,37 @@
     document.addEventListener('pointerdown', e => { if (!e.composedPath().includes(host)) { panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); } }, true);
     root.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
+        cancelGreeting();
         if (chasingYarn || boxSession) cancelToy(false);
         panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); kitten.focus();
       }
     });
-    document.addEventListener('keydown', () => { endStroke(); bubble.hidden = true; }, true);
-    document.addEventListener('focusin', () => { clearNearbyPointer(); endStroke(); syncQuiet(); }, true);
+    document.addEventListener('keydown', () => {
+      if (typing()) cancelGreeting();
+      endStroke(); bubble.hidden = true;
+    }, true);
+    document.addEventListener('focusin', () => {
+      if (typing()) cancelGreeting();
+      clearNearbyPointer(); endStroke(); syncQuiet();
+    }, true);
     document.addEventListener('focusout', () => queueMicrotask(syncQuiet), true);
     document.addEventListener('fullscreenchange', syncQuiet, true);
-    addEventListener('pageshow', syncQuiet);
-    addEventListener('blur', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (chasingYarn || boxSession?.started) cancelToy(false); });
-    addEventListener('pagehide', () => { endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (boxSession) cancelToy(false); });
+    greetingForeground = isGreetingForeground();
+    addEventListener('pageshow', () => { syncQuiet(); syncGreetingForeground(); });
+    addEventListener('focus', syncGreetingForeground);
+    addEventListener('blur', () => {
+      syncGreetingForeground();
+      endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (chasingYarn || boxSession?.started) cancelToy(false);
+    });
+    addEventListener('pagehide', () => {
+      cancelGreeting();
+      greetingForeground = false;
+      awaySince = null;
+      wokeWhileAway = false;
+      endPickup(); clearNearbyPointer(); endStroke(); releasePurr(); if (boxSession) cancelToy(false);
+    });
     addEventListener('resize', () => {
+      cancelGreeting();
       endStroke();
       resetRoutine(true);
       stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
@@ -2688,6 +2788,7 @@
       position();
     });
     document.addEventListener('visibilitychange', () => {
+      syncGreetingForeground();
       clearNearbyPointer();
       if (document.hidden && boxSession) cancelToy(false);
       if (isResting()) {
@@ -2700,6 +2801,7 @@
       scheduleAutoWake();
     });
     motion.addEventListener('change', () => {
+      cancelGreeting();
       endPickup();
       endStroke();
       if (motion.matches) releasePurr();
@@ -2724,6 +2826,7 @@
       // A local drag owns its live position until release; unrelated tab updates
       // may still update name, happiness and visibility without moving the kitten.
       if (patch.position?.writer === positionWriter) delete patch.position;
+      if ('position' in patch || 'happiness' in patch) cancelGreeting();
       if (Object.keys(patch).length) endPickup();
       if (dragging) delete patch.position;
       else if ('position' in patch) {

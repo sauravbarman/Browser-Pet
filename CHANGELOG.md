@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * A separate Feather wand quick action: drag its handle or feathers, watch her crouch, pursue and attempt a paw catch, lift to prompt an accessible jump, and release to let it float down into varied catches.
 * Occasional nearby pointer-responsive glances and a natural sleepy blink, yawn, front-leg stretch and settle sequence on waking. When an autonomous nap is due, she can choose a short safe walk toward a recent nearby pointer, remaining clear of it.
 
+* New transparent HD pickup and cardboard-box atlases. A deliberate drag now shows natural dangling paws, directional head poses and a brief landing sequence without altering manual placement.
+* A manually selected **Cozy box**: a temporary local visit including an actual approach walk, climb inside, sleepy peek, playful paw, curled rest, and exit; no shared sleep, care reward, or position changes.
+* Gentle welcome-back stretching and affectionate gestures after a meaningful absence, with a cooldown and priority for manual sleep, care, Quiet Mode, and reduced motion.
+
 ### Privacy and compatibility
 * The pointer is sampled only locally around the kitten for optional transient reactions. The latest nearby point expires within 15 seconds, and there is no pointer history, transmission, tracking, new permission, or external audio request. Existing care settings and manual home remain unchanged.
 * Local review only; v1.6.0 remains the published release.
