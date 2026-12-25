@@ -99,16 +99,17 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
     assert.ok(!response.exceptionDetails, response.exceptionDetails?.exception?.description);
     return response.result.value;
   }
-  async function nodeInPet(selector) {
+  async function petShadow() {
     const { root } = await call('DOM.getDocument', { depth: -1, pierce: true }, page.sessionId);
     const html = root.children?.find(node => node.localName === 'html');
     const pet = html?.children?.find(node => node.localName === 'little-lovebug');
-    const shadow = pet?.shadowRoots?.[0];
+    return pet?.shadowRoots?.[0];
+  }
+  async function nodeInPet(selector) {
+    const shadow = await petShadow();
     if (!shadow) return 0;
     const { nodeId } = await call('DOM.querySelector', { nodeId: shadow.nodeId, selector }, page.sessionId);
-    if (!nodeId) return 0;
-    const { node } = await call('DOM.describeNode', { nodeId }, page.sessionId);
-    return node.backendNodeId;
+    return nodeId;
   }
   async function click(buttonId) {
     await evaluate(popup, `document.querySelector('#status').textContent = '';
@@ -119,22 +120,36 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
     return evaluate(popup, 'chrome.storage.local.set(' + JSON.stringify(state) + ')');
   }
 
-  const page = await openTab('http://127.0.0.1:' + server.address().port);
   const popup = await openTab('chrome-extension://' + id + '/popup.html');
   await waitFor(() => evaluate(popup, '!!document.getElementById("btnToyNow") && !!chrome.storage'), 'popup initialization');
   await setState({ surpriseGifts: false });
+  const page = await openTab('http://127.0.0.1:' + server.address().port);
   await call('Target.activateTarget', { targetId: page.targetId });
   await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, page.sessionId);
   await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }, page.sessionId);
-  await waitFor(() => nodeInPet('.kitten'), 'kitten on the webpage');
+  const shadow = await waitFor(petShadow, 'kitten on the webpage');
+  const { object } = await call('DOM.resolveNode', { backendNodeId: shadow.backendNodeId }, page.sessionId);
+  await call('Runtime.callFunctionOn', {
+    objectId: object.objectId,
+    functionDeclaration: `function () {
+      window.yarnStarts = 0;
+      new MutationObserver(records => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node.matches?.('.toy-yarn-fixed')) window.yarnStarts++;
+          }
+        }
+      }).observe(this, { childList: true });
+    }`
+  }, page.sessionId);
+  const yarnStarts = () => evaluate(page, 'window.yarnStarts');
 
+  const beforeFirstClick = await yarnStarts();
   assert.match(await click('btnToyNow'), /Playtime started/);
-  const firstYarn = await nodeInPet('.toy-yarn-fixed');
-  assert.ok(firstYarn, 'First click created a yarn ball');
+  const afterFirstClick = await yarnStarts();
+  assert.ok(afterFirstClick > beforeFirstClick, 'First click created a yarn ball');
   assert.match(await click('btnToyNow'), /Playtime started/);
-  const secondYarn = await nodeInPet('.toy-yarn-fixed');
-  assert.ok(secondYarn, 'Second click created a yarn ball');
-  assert.notEqual(secondYarn, firstYarn, 'Second click started a new chase');
+  assert.ok(await yarnStarts() > afterFirstClick, 'Second click started a new chase');
 
   assert.match(await click('btnGiftNow'), /Turn on Surprise gifts/);
   await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, page.sessionId);
@@ -143,8 +158,8 @@ test('Unpacked Chrome extension acknowledges repeat popup actions and reports bl
   await setState({ surpriseGifts: true, hidden: true, sleeping: true });
   await waitFor(() => nodeInPet('.anchor.sleeping'), 'kitten to fall asleep');
   assert.match(await click('btnGiftNow'), /Gift delivered/);
-  assert.ok(await nodeInPet('.anchor.gift-active'));
-  assert.deepEqual(await evaluate(popup, 'chrome.storage.local.get(["hidden", "sleeping"])'), { hidden: false, sleeping: false });
+  await waitFor(() => nodeInPet('.anchor.gift-active'), 'gift to appear');
+  await waitFor(() => evaluate(popup, 'chrome.storage.local.get(["hidden", "sleeping"]).then(state => state.hidden === false && state.sleeping === false)'), 'kitten to show and wake');
 
   await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }, page.sessionId);
   await setState({ position: { x: 0.5, y: 0.8 } });
