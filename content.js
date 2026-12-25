@@ -20,6 +20,7 @@
   let bubbleTimer, reactionTimer, idleTimer, lastMessage = globalThis.harness ? Date.now() : (Date.now() - 30000), previousRandomMessage, idleCount = 0;
   let actionButtons = {}, clickTimer = null;
   let toyTimer = null, toyCleanup = null, lastToyKind = null, toyCount = 0;
+  let quietReason = null;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   // Identify our own position notifications so a delayed storage echo cannot
   // rewind a newer drag/walk. Other tabs still receive and apply our position.
@@ -32,9 +33,9 @@
 
   function scheduleAutoWake() {
     clearTimeout(autoWakeTimer);
-    if (!state.sleeping || state.wakeAt === null || state.hidden || document.hidden) return;
+    if (!state.sleeping || state.wakeAt === null || isResting()) return;
     autoWakeTimer = setTimeout(() => {
-      if (state.sleeping && !state.hidden && !document.hidden && !dragging && panel.hidden) {
+      if (state.sleeping && !isResting() && !dragging && panel.hidden) {
         save({ sleeping: false });
         react('waking');
       }
@@ -60,9 +61,9 @@
 
   function scheduleSleepPoseChange() {
     clearTimeout(sleepPoseTimer);
-    if (!state.sleeping || motion.matches || document.hidden) return;
+    if (!state.sleeping || motion.matches || isResting()) return;
     sleepPoseTimer = setTimeout(() => {
-      if (!state.sleeping || motion.matches || document.hidden) return;
+      if (!state.sleeping || motion.matches || isResting()) return;
       if (!dragging) {
         applySleepPose(pickSleepPose());
       }
@@ -102,9 +103,9 @@
 
   function scheduleDreamBubble() {
     clearTimeout(dreamBubbleTimer);
-    if (!state.sleeping || motion.matches || document.hidden) return;
+    if (!state.sleeping || motion.matches || isResting()) return;
     dreamBubbleTimer = setTimeout(() => {
-      if (state.sleeping && !motion.matches && !document.hidden) spawnDreamBubble();
+      if (state.sleeping && !motion.matches && !isResting()) spawnDreamBubble();
       scheduleDreamBubble();
     }, 4000 + Math.random() * 6000);
   }
@@ -135,10 +136,35 @@
     try { await chrome.storage.local.set(patch); } catch { /* Keep working in memory if storage is unavailable. */ }
   }
   function el(tag, cls, text) { const node = document.createElement(tag); if (cls) node.className = cls; if (text) node.textContent = text; return node; }
-  function typing() {
-    let a = root?.activeElement || document.activeElement;
+  function focusedElement(a) {
     while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    return a;
+  }
+  function typing() {
+    const a = focusedElement(root?.activeElement || document.activeElement);
     return a && (a.matches('input,textarea,select,iframe') || a.isContentEditable);
+  }
+  function isResting() {
+    return state.hidden || document.hidden || quietReason !== null;
+  }
+  function syncQuiet() {
+    const focused = focusedElement(document.activeElement);
+    const editing = focused && !focused.readOnly && !focused.disabled &&
+      (focused.isContentEditable || focused.matches('textarea,input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password],[type=number])'));
+    const next = document.fullscreenElement ? 'fullscreen' : editing ? 'editing' : null;
+    if (next === quietReason) return;
+    quietReason = next;
+    if (quietReason) pauseActivities();
+    render();
+  }
+  function pauseActivities() {
+    clearTimeout(clickTimer);
+    stopWalk(); stopDrag(); clearPose(); endReaction(); cancelToy(); cancelPeekaboo(true); cancelGift();
+    panel.hidden = bubble.hidden = true;
+    kitten.setAttribute('aria-expanded', 'false');
+    clearTimeout(sleepPoseTimer);
+    clearTimeout(dreamBubbleTimer);
+    anchor.querySelectorAll('.dream-bubble').forEach(el => el.remove());
   }
   function position() {
     const maxX = Math.max(0, innerWidth - PET_SIZE), maxY = Math.max(0, innerHeight - PET_SIZE);
@@ -189,7 +215,9 @@
     if (!host) return;
     // Track sleeping state before DOM update to detect transitions
     const wasSleeping = anchor.classList.contains('sleeping');
-    host.hidden = state.hidden;
+    const wasResting = anchor.classList.contains('paused');
+    host.hidden = state.hidden || quietReason !== null;
+    anchor.classList.toggle('paused', isResting());
     anchor.classList.toggle('sleeping', state.sleeping);
     // Happiness must not permanently close the eyes: blinking needs open eyes.
     if (state.sleeping || state.hidden) { stopDrag(); endReaction(); }
@@ -200,11 +228,18 @@
       actionButtons['Sleep'].style.display = state.sleeping ? 'none' : '';
       actionButtons['Wake up'].style.display = state.sleeping ? '' : 'none';
     }
-    if (state.hidden) { panel.hidden = bubble.hidden = true; }
+    if (host.hidden) {
+      clearTimeout(clickTimer);
+      panel.hidden = bubble.hidden = true;
+      kitten.setAttribute('aria-expanded', 'false');
+    }
     position();
     // Handle sleeping pose transitions
     if (state.sleeping && !wasSleeping) {
       startSleepPose();
+      scheduleDreamBubble();
+    } else if (state.sleeping && wasResting && !isResting()) {
+      scheduleSleepPoseChange();
       scheduleDreamBubble();
     } else if (!state.sleeping && wasSleeping) {
       clearSleepPose();
@@ -216,7 +251,7 @@
     scheduleAutoWake();
   }
   function say(text) {
-    if (state.hidden || state.sleeping || document.hidden || typing() || !panel.hidden || dragging || walking || activePose || reactionKind || peekaboo || currentGift) return false;
+    if (isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || activePose || reactionKind || peekaboo || currentGift) return false;
     bubble.textContent = text; bubble.hidden = false; position();
     clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { bubble.hidden = true; }, globalThis.harness ? 7000 : 4500);
     return true;
@@ -254,11 +289,11 @@
     fn();
   }
   function canIdle() {
-    return !state.hidden && !state.sleeping && !document.hidden && !motion.matches &&
+    return !isResting() && !state.sleeping && !motion.matches &&
       panel.hidden && bubble.hidden && !dragging && !walking && !activePose && !reactionKind && !toyCleanup && !peekaboo && !currentGift && !typing();
   }
   function canGift() {
-    return !state.hidden && !state.sleeping && !document.hidden &&
+    return !isResting() && !state.sleeping &&
       panel.hidden && bubble.hidden && !dragging && !walking && !activePose && !reactionKind && !toyCleanup && !peekaboo && !currentGift &&
       !typing() && !Boolean(document.fullscreenElement);
   }
@@ -753,7 +788,7 @@
 
     function frameOut(now) {
       if (generation !== walkGeneration || !walking || !peekaboo || peekaboo.phase !== 'out') return;
-      if (state.hidden || state.sleeping || document.hidden || motion.matches || !panel.hidden || dragging || activePose || reactionKind || toyCleanup || typing()) {
+      if (isResting() || state.sleeping || motion.matches || !panel.hidden || dragging || activePose || reactionKind || toyCleanup || typing()) {
         cancelPeekaboo(true);
         return;
       }
@@ -833,7 +868,7 @@
 
       function frameReturn(now) {
         if (returnGen !== walkGeneration || !walking || !peekaboo || peekaboo.phase !== 'return') return;
-        if (state.hidden || state.sleeping || document.hidden || motion.matches || !panel.hidden || dragging || activePose || reactionKind || toyCleanup || typing()) {
+        if (isResting() || state.sleeping || motion.matches || !panel.hidden || dragging || activePose || reactionKind || toyCleanup || typing()) {
           cancelPeekaboo(true);
           return;
         }
@@ -1221,8 +1256,10 @@
   globalThis.__lovebugGift = tryStartGift;
 
   function startQuickAction(action, toyKind) {
+    syncQuiet();
     if (document.hidden) return 'Switch to the tab where you want to play.';
-    if (document.fullscreenElement) return 'Exit full screen to use this action.';
+    if (quietReason === 'fullscreen') return 'Exit full screen to use this action.';
+    if (quietReason === 'editing') return 'Leave the text field to play with your kitten.';
     if (action === 'gift' && !state.surpriseGifts) return 'Turn on Surprise gifts to deliver a gift.';
     if (action !== 'gift' && motion.matches) return 'This animation is paused while reduced motion is on.';
     if (!panel.hidden || dragging || typing()) return 'Close the care menu or finish interacting with the page, then try again.';
@@ -1253,7 +1290,7 @@
   function schedule() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!state.hidden && !document.hidden) {
+      if (!isResting()) {
         // Offer a note before selecting a pose; a visible bubble then blocks walking.
         const noteCooldown = globalThis.harness ? 180000 : 45000;
         const noteChance = globalThis.harness ? .14 : .35;
@@ -1321,7 +1358,7 @@
     const duration = globalThis.harness ? 1700 : Math.round((Math.abs(target - x) / 65) * 1100);
     function frame(now) {
       if (generation !== walkGeneration || !walking) return;
-      if (state.hidden || state.sleeping || document.hidden || motion.matches || !panel.hidden || dragging || activePose || reactionKind) { stopWalk(); return; }
+      if (isResting() || state.sleeping || motion.matches || !panel.hidden || dragging || activePose || reactionKind) { stopWalk(); return; }
       const p = Math.min(1, (now - started) / (duration || 1700));
       // Keep render() and position() on the live position, not the pre-walk save.
       rememberPixels(x + (target - x) * p, parseFloat(anchor.style.top));
@@ -1384,7 +1421,7 @@
     const food = el('div', 'food', '● ● ●'); food.setAttribute('aria-hidden', 'true'); kitten.append(food);
     anchor.append(kitten, panel, bubble, reaction); root.append(anchor);
     try { state = clean(await chrome.storage.local.get(defaults)); } catch { /* defaults */ }
-    document.documentElement.append(host); render();
+    document.documentElement.append(host); syncQuiet(); render();
     kitten.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       const wasPeeking = Boolean(peekaboo);
@@ -1425,21 +1462,23 @@
     document.addEventListener('pointerdown', e => { if (!e.composedPath().includes(host)) { panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); } }, true);
     root.addEventListener('keydown', e => { if (e.key === 'Escape') { panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); kitten.focus(); } });
     document.addEventListener('keydown', () => { bubble.hidden = true; }, true);
+    document.addEventListener('focusin', syncQuiet, true);
+    document.addEventListener('focusout', () => queueMicrotask(syncQuiet), true);
+    document.addEventListener('fullscreenchange', syncQuiet, true);
+    addEventListener('pageshow', syncQuiet);
     addEventListener('resize', () => {
       stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
       stopDrag();
       position();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        stopWalk(); stopDrag(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift(); bubble.hidden = true;
-        // Pause dream bubbles when tab is hidden
-        clearTimeout(dreamBubbleTimer); dreamBubbleTimer = null;
+      if (isResting()) {
+        pauseActivities();
       } else if (state.sleeping) {
-        // Resume dream bubbles when tab becomes visible again while sleeping
+        scheduleSleepPoseChange();
         scheduleDreamBubble();
       }
-      anchor.classList.toggle('paused', document.hidden);
+      anchor.classList.toggle('paused', isResting());
       scheduleAutoWake();
     });
     motion.addEventListener('change', () => {
@@ -1471,7 +1510,6 @@
       if (message?.type !== 'lovebug:quick-action' || !['toy', 'gift', 'peekaboo'].includes(message.action)) return;
       respond({ status: startQuickAction(message.action, message.toyKind || 'yarn') });
     });
-    anchor.classList.toggle('paused', document.hidden);
     schedule();
     // A slow health check restores the overlay if a dynamic site replaces its root content.
     setInterval(() => { if (!host.isConnected && document.documentElement) document.documentElement.append(host); }, 10000);

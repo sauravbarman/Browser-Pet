@@ -97,8 +97,8 @@ async function openChrome(profile) {
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
     return { targetId, sessionId };
   }
-  async function evaluate(tab, expression) {
-    const response = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, tab.sessionId);
+  async function evaluate(tab, expression, userGesture = false) {
+    const response = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture }, tab.sessionId);
     assert.ok(!response.exceptionDetails, response.exceptionDetails?.exception?.description);
     return response.result.value;
   }
@@ -231,7 +231,7 @@ async function visit(chrome, url, width, height, motion = 'reduce') {
 
 function care(chrome, page, label) {
   return chrome.pet(page, function (label) {
-    this.querySelector('.kitten').click();
+    if (this.querySelector('.panel').hidden) this.querySelector('.kitten').click();
     const button = [...this.querySelectorAll('.actions button')].find(item => item.textContent === label);
     button.click();
   }.toString(), label);
@@ -293,4 +293,51 @@ test('Unpacked Chrome preserves dragged position, care and explicit sleep and hi
   await waitFor(() => chrome.evaluate(reopened, 'getComputedStyle(document.querySelector("little-lovebug")).display === "block"'), 'explicit show after restart');
   await delay(24200);
   assert.deepEqual(await stored(chrome, ['sleeping', 'hidden', 'happiness']), { sleeping: true, hidden: false, happiness: 93 });
+});
+
+function hasDisplay(chrome, page, display) {
+  return chrome.evaluate(page, 'document.querySelector("little-lovebug") && getComputedStyle(document.querySelector("little-lovebug")).display === ' + JSON.stringify(display));
+}
+
+test('Unpacked Chrome hides only the local kitten during editing and fullscreen video', { timeout: 30000 }, async t => {
+  const url = await localPage(t);
+  const chrome = await openChrome(await disposableProfile(t));
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({surpriseGifts:false, hidden:false, sleeping:true})');
+  const other = await visit(chrome, url, 800, 600);
+  await waitFor(() => hasDisplay(chrome, other, 'block'), 'kitten in the second tab');
+  const page = await visit(chrome, url, 1000, 700, 'no-preference');
+  await chrome.call('Target.activateTarget', { targetId: page.targetId });
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'sleeping kitten in the editing tab');
+
+  await chrome.evaluate(page, 'document.querySelector("textarea").focus()');
+  await waitFor(() => hasDisplay(chrome, page, 'none'), 'kitten to hide while editing');
+  assert.ok(await hasDisplay(chrome, other, 'block'), 'Quiet mode did not hide the other tab');
+  await chrome.evaluate(chrome.popup, 'document.querySelector("#btnToyNow").click()');
+  await waitFor(() => chrome.evaluate(chrome.popup, 'document.querySelector("#status").textContent.includes("Leave the text field")'), 'blocked popup feedback');
+  assert.deepEqual(await stored(chrome, ['hidden', 'sleeping']), { hidden: false, sleeping: true });
+  await chrome.evaluate(page, 'document.querySelector("[contenteditable]").focus()');
+  assert.ok(await hasDisplay(chrome, page, 'none'), 'The kitten stayed hidden when moving between editors');
+  await chrome.evaluate(page, 'document.querySelector("input[type=checkbox]").focus()');
+  await waitFor(() => hasDisplay(chrome, page, 'block'), 'kitten to return after editing');
+  assert.ok(await chrome.nodeInPet(page, '.anchor.sleeping'));
+
+  await chrome.evaluate(page, `(async () => {
+    const video = document.querySelector('video');
+    const canvas = document.createElement('canvas');
+    canvas.getContext('2d').fillRect(0, 0, 10, 10);
+    video.srcObject = canvas.captureStream(10);
+    await video.play();
+    window.testVideoCanvas = canvas;
+  })()`);
+  await chrome.evaluate(page, 'document.querySelector("video").requestFullscreen()', true);
+  assert.ok(await chrome.evaluate(page, 'document.fullscreenElement === document.querySelector("video")'));
+  await waitFor(() => hasDisplay(chrome, page, 'none'), 'kitten to hide during fullscreen video');
+  assert.deepEqual(await stored(chrome, ['hidden', 'sleeping']), { hidden: false, sleeping: true });
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({hidden:true})');
+  await chrome.evaluate(page, 'document.exitFullscreen()');
+  await waitFor(() => hasDisplay(chrome, other, 'none'), 'explicit hide to reach the second tab');
+  assert.ok(await hasDisplay(chrome, page, 'none'), 'Leaving fullscreen respected explicit hide');
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({hidden:false})');
+  await waitFor(() => hasDisplay(chrome, page, 'block'), 'kitten to return after explicit Show');
+  assert.ok(await chrome.nodeInPet(page, '.anchor.sleeping'));
 });

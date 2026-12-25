@@ -40,6 +40,7 @@ Everything runs completely locally within your browser. There are **zero trackin
 | 🎯 **Normalized Viewport Drag** | Drag the kitten anywhere. Position is remembered as a screen percentage so it adapts seamlessly across window resizes and multi-monitor setups. |
 | 🔄 **Cross-Tab Synchronization** | Name, happiness, sleep state, and visibility stay synchronized across all open Chrome tabs via Chrome's local extension storage. |
 | ♿ **Accessibility & Motion** | Respects operating system reduced-motion settings, uses isolated closed Shadow DOM, and supports full keyboard navigation (`Tab`, `Enter`, `Escape`). |
+| **Quiet Mode** | Temporarily tucks Lovebug away in the current tab during full screen or while an editable text field has focus. She returns when you leave full screen or the field, subject to your Show setting. |
 
 ---
 
@@ -75,7 +76,7 @@ Everything runs completely locally within your browser. There are **zero trackin
 * **Pet**: Adds 5 happiness and releases hearts.
 * **Feed**: Adds 8 happiness and brings out a pink food bowl with a happy eating animation.
 * **Play**: Brings out an interactive toy (yarn ball, fluttering butterfly, or heart balloon) and adds 6 happiness.
-* **Sleep / Wake up**: Toggles nap mode with floating dream bubbles. Click the kitten or choose Wake up to rouse her.
+* **Sleep / Wake up**: Sleep keeps her napping until you wake her. Her occasional automatic naps end on their own.
 * **Rename**: Give your companion a custom name (up to 30 characters; defaults to *Lovebug*).
 * **Hide / Show**: Hide the kitten across open tabs from the menu. Click the toolbar popup and toggle **Show my kitten** to bring her back.
 
@@ -113,7 +114,8 @@ The tests verify:
 - Time-of-day message pool structures and anti-repeat logic.
 - Reduced-motion accessibility compliance.
 - Surprise gifts and edge peekaboo.
-- Repeat popup actions and status messages using the unpacked extension in a fresh Chrome profile.
+- Repeat popup actions, full-screen video, and text focus using the unpacked extension.
+- Position, happiness, sleep, and visibility across tabs and a full restart using a disposable Chrome profile.
 
 Set `LOVEBUG_TEST_BROWSER` to the full Chrome executable path if Chrome is installed in a custom location. GitHub Actions runs the same suite on pushes and pull requests.
 

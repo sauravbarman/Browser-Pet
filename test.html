@@ -168,6 +168,12 @@
       <button onclick="toggleSleep()">💤 Nap / Wake</button>
     </div>
 
+    <div class="section-label">Quiet mode</div>
+    <div class="grid">
+      <input type="text" aria-label="Quiet mode test field" placeholder="Focus to hide Lovebug">
+      <button onclick="toggleFullscreen()">Toggle full screen</button>
+    </div>
+
     <div id="status" class="status-pill">Ready to play! Look bottom-right ♡</div>
   </div>
 
@@ -294,6 +300,15 @@
       const kitten = host?.shadowRoot?.querySelector('.kitten');
       if (kitten) kitten.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       setStatus('Double-clicked! Kitten nuzzling with hearts 💖');
+    }
+
+    async function toggleFullscreen() {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        setStatus('Full screen is unavailable here.');
+      }
     }
 
     let isAsleep = false;
