@@ -58,7 +58,7 @@ function bootstrap() {
   }
   window.chrome = {
     runtime: {
-      getURL: file => file === 'pet-gestures-hd.png' ? parent.assets.gestures : file === 'pet-eat-hd.png' ? parent.assets.eat : file === 'pet-sprites-hd.png' ? parent.assets.png : file,
+      getURL: file => file === 'pet-rest-hd.png' ? parent.assets.rest : file === 'pet-gestures-hd.png' ? parent.assets.gestures : file === 'pet-eat-hd.png' ? parent.assets.eat : file === 'pet-sprites-hd.png' ? parent.assets.png : file,
       onMessage: { addListener() {} }
     },
     storage: {
@@ -157,7 +157,11 @@ async function scenarios(reducedOnly) {
     check(p.style('.sprite').backgroundPositionX === '-384px' && p.style('.sprite').backgroundPositionY === '0px', 'Wrong static bite frame');
     check(p.style('.sprite').backgroundSize === '768px 384px', 'Feed did not switch to the separate eating atlas');
     check(p.style('.sprite').animationName === 'none' && p.style('.gesture').animationName === 'none', 'Reduced motion was not respected');
-    p.action('Sleep'); check(p.style('.sprite').backgroundPositionY === '-576px', 'Wrong sleeping static row');
+    p.action('Sleep');
+    const poseClass=['curled','side','face','belly'].find(n=>p.anchor.classList.contains('sleep-'+n));
+    const restPositions={curled:'0px 0px',side:'-384px 0px',face:'0px -192px',belly:'-384px -192px'};
+    check(p.style('.sprite').backgroundPosition===restPositions[poseClass], 'Wrong static sleeping pose');
+    check(p.style('.sprite').backgroundSize==='768px 576px' && p.style('.sprite').animationName==='none','Reduced-motion sleep must show drawn static pose');
       check(p.style('.sprite-z').display === 'block', 'Missing sleep Z');
       p.action('Wake up'); check(p.style('.sprite').backgroundPositionY === '0px', 'Wake did not restore sitting');
     });
@@ -265,7 +269,7 @@ async function scenarios(reducedOnly) {
     const wakeBtn = [...p.root.querySelectorAll('.actions button')].find(b => b.textContent === 'Wake up');
     check(sleepBtn.style.display !== 'none' && wakeBtn.style.display === 'none', 'Initial Sleep button visibility wrong');
     p.action('Pet'); p.action('Feed'); check(p.h.data.happiness === 93, 'Happiness actions failed');
-    p.action('Sleep'); check(p.style('.sprite').backgroundPositionY === '-576px', 'Sleep row wrong');
+    p.action('Sleep'); check(p.style('.sprite').animationName.startsWith('hd-sleep-') && p.style('.sprite').backgroundSize==='768px 576px', 'Drawn sleep atlas wrong');
     check(sleepBtn.style.display === 'none' && wakeBtn.style.display !== 'none', 'Sleeping Wake up button visibility wrong');
     p.action('Wake up'); check(p.style('.sprite-z').display === 'none', 'Wake Z remains');
     check(sleepBtn.style.display !== 'none' && wakeBtn.style.display === 'none', 'Woken Sleep button visibility wrong');
@@ -304,7 +308,7 @@ for (const reduced of [false, true]) {
   test(`Chromium regressions${reduced ? ' with reduced motion' : ''}`, { skip: !browser }, () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lovebug-animation-'));
     const assets = { content: read('content.js'), css: read('pet.css'), messages: read('messages.js'),
-      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64'), eat: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-eat-hd.png')).toString('base64'), gestures: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-gestures-hd.png')).toString('base64') };
+      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64'), eat: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-eat-hd.png')).toString('base64'), gestures: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-gestures-hd.png')).toString('base64'), rest:'data:image/png;base64,'+fs.readFileSync(path.join(project,'pet-rest-hd.png')).toString('base64') };
     const html = '<!doctype html><meta charset="utf-8"><pre id="results">RUNNING</pre><script>' +
       'window.assets=' + JSON.stringify(assets) + ';window.bootstrapText=' + JSON.stringify(bootstrap.toString()) + ';' +
       '(' + scenarios.toString() + ')(' + reduced + ').then(results=>{document.getElementById("results").textContent=JSON.stringify({ok:true,results})}).catch(error=>{document.getElementById("results").textContent=JSON.stringify({ok:false,error:error.stack})});</script>';

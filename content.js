@@ -1909,6 +1909,8 @@
     if (!globalThis.harness) { const eatAtlas = new Image(); eatAtlas.src = eatAtlasUrl; await eatAtlas.decode(); }
     const gestureAtlasUrl = chrome.runtime.getURL('pet-gestures-hd.png');
     if (!globalThis.harness) { const gestureAtlas = new Image(); gestureAtlas.src = gestureAtlasUrl; await gestureAtlas.decode(); }
+    const restAtlasUrl = chrome.runtime.getURL('pet-rest-hd.png');
+    if (!globalThis.harness) { const restAtlas = new Image(); restAtlas.src = restAtlasUrl; await restAtlas.decode(); }
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);
     anchor = el('div', 'anchor'); kitten = el('button', 'kitten'); kitten.type = 'button'; kitten.setAttribute('aria-expanded', 'false');
@@ -1920,15 +1922,9 @@
     gesture.style.setProperty('--play-atlas', 'url("' + playAtlasUrl + '")');
     gesture.style.setProperty('--eat-atlas', 'url("' + eatAtlasUrl + '")');
     gesture.style.setProperty('--gesture-atlas', 'url("' + gestureAtlasUrl + '")');
+    gesture.style.setProperty('--rest-atlas', 'url("' + restAtlasUrl + '")');
 
-    // Sleep pose overlay elements (always present, shown/hidden via CSS)
-    const sleepPawOverlay = el('div', 'sleep-paw-overlay');
-    sleepPawOverlay.setAttribute('aria-hidden', 'true');
-    const sleepBellyMarks = el('div', 'sleep-belly-marks');
-    sleepBellyMarks.setAttribute('aria-hidden', 'true');
-    sleepBellyMarks.textContent = '·   ·   ·';
-
-    kitten.append(gesture, sleepZ, sleepPawOverlay, sleepBellyMarks);
+    kitten.append(gesture, sleepZ);
     panel = el('section', 'panel'); panel.hidden = true; panel.setAttribute('aria-label', 'Kitten care');
     title = el('div', 'title'); status = el('div', 'sub'); const track = el('div', 'meter'); meter = el('span'); track.append(meter);
     const actions = el('div', 'actions'); const rename = el('form', 'rename'); rename.hidden = true;
