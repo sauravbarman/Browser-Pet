@@ -53,7 +53,7 @@ function bootstrap() {
   }
   window.chrome = {
     runtime: {
-      getURL: file => file === 'pet-sprites.png' ? parent.assets.png : file,
+      getURL: file => file === 'pet-sprites-hd.png' ? parent.assets.png : file,
       onMessage: { addListener() {} }
     },
     storage: {
@@ -242,7 +242,7 @@ test('Feature 3: Peekaboo Mode scenarios in Chromium', { skip: !browser }, () =>
     content: read('content.js'),
     css: read('pet.css'),
     messages: read('messages.js'),
-    png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites.png')).toString('base64')
+    png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64')
   };
   const html = '<!doctype html><meta charset="utf-8"><pre id="results">RUNNING</pre><script>' +
     'window.assets=' + JSON.stringify(assets) + ';window.bootstrapText=' + JSON.stringify(bootstrap.toString()) + ';' +
@@ -254,7 +254,7 @@ test('Feature 3: Peekaboo Mode scenarios in Chromium', { skip: !browser }, () =>
     '--force-prefers-no-reduced-motion',
     '--user-data-dir=' + path.join(temp, 'profile'), '--virtual-time-budget=15000',
     '--dump-dom', new URL('file:///' + file.replaceAll('\\', '/')).href
-  ], { encoding: 'utf8', timeout: 45000, maxBuffer: 5000000 });
+  ], { encoding: 'utf8', timeout: 45000, maxBuffer: 18000000 });
   assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr?.slice(-1000));
   const result = run.stdout.match(/<pre id="results">([\s\S]*?)<\/pre>/)?.[1];

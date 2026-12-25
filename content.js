@@ -218,9 +218,44 @@
       y: maxY ? Math.max(0, Math.min(maxY, y)) / maxY : 0
     };
   }
+  // Eight drawn walking poses follow physical distance, not a fixed timer.
+  // Turns use separate drawn frames rather than squashing the whole kitten.
+  let lastGaitKey = '';
+  function clearGait() {
+    if (!lastGaitKey) return;
+    lastGaitKey = '';
+    anchor.classList.remove('gait-sync');
+    for (const key of ['--gait-x','--gait-y','--gait-mirror']) anchor.style.removeProperty(key);
+  }
+  function rampProgress(p) {
+    const r = .18;
+    if (p < r) return p * p / (2 * r * (1 - r));
+    if (p > 1 - r) return 1 - (1 - p) ** 2 / (2 * r * (1 - r));
+    return (p - r / 2) / (1 - r);
+  }
+  function syncGait(distance, progress, duration, facingLeft, turn = false) {
+    if (globalThis.harness) return;
+    let frame = Math.floor(Math.max(0, distance) / 7) % 8;
+    let row = frame < 4 ? 2 : 5, column = frame % 4;
+    const transition = Math.min(.22, 300 / duration);
+    if (turn && progress < transition) {
+      row = 6; column = Math.min(3, Math.floor(4 * progress / transition));
+    } else if (turn && progress > 1 - transition) {
+      row = 6; column = Math.min(3, Math.floor(4 * (1 - progress) / transition));
+    }
+    const mirror = facingLeft && !(row === 6 && column === 0) ? -1 : 1;
+    const key = row + ':' + column + ':' + mirror;
+    if (lastGaitKey === key) return;
+    lastGaitKey = key;
+    anchor.classList.add('gait-sync');
+    anchor.style.setProperty('--gait-x', (-192 * column) + 'px');
+    anchor.style.setProperty('--gait-y', (-192 * row) + 'px');
+    anchor.style.setProperty('--gait-mirror', String(mirror));
+  }
   function stopWalk(persist = true) {
     if (!walking) return false;
     walking = false;
+    clearGait();
     // Invalidate and cancel the old callback so it cannot affect a later walk or drag.
     walkGeneration++;
     cancelAnimationFrame(walkFrame); walkFrame = null;
@@ -452,15 +487,18 @@
       anchor.classList.toggle('facing-left', dir < 0);
       const generation = ++walkGeneration;
       const started = performance.now();
+      syncGait(0, 0, dur || 1200, dir < 0);
 
       function frame(now) {
         if (!toyCleanup || generation !== walkGeneration) return;
-        const p = Math.min(1, (now - started) / (dur || 1200));
-        catX = startX + (clampedTarget - startX) * p;
+        const p = Math.min(1, Math.max(0, (now - started) / (dur || 1200)));
+        const eased = rampProgress(p);
+        catX = startX + (clampedTarget - startX) * eased;
+        syncGait(actualDist * eased, p, dur || 1200, dir < 0);
         rememberPixels(catX, parseFloat(anchor.style.top));
         anchor.style.left = catX + 'px';
         if (p < 1) { walkFrame = requestAnimationFrame(frame); }
-        else { walking = false; anchor.classList.remove('walking'); walkGeneration++; onDone && onDone(); }
+        else { walking = false; clearGait(); anchor.classList.remove('walking'); walkGeneration++; onDone && onDone(); }
       }
       walkFrame = requestAnimationFrame(frame);
     }
@@ -783,6 +821,7 @@
       walkFrame = null;
     }
     walking = false;
+    clearGait();
 
     anchor.classList.remove(
       'walking', 'facing-left',
@@ -842,6 +881,7 @@
     const generation = ++walkGeneration;
     const durationOut = Math.max(1100, Math.min(2400, (target.distance / 115) * 1000));
     const startedOut = performance.now();
+    syncGait(0, 0, durationOut, walkDir < 0);
 
     function frameOut(now) {
       if (generation !== walkGeneration || !walking || !peekaboo || peekaboo.phase !== 'out') return;
@@ -850,7 +890,9 @@
         return;
       }
       const p = Math.min(1, (now - startedOut) / durationOut);
-      const curX = originX + (targetX - originX) * p;
+      const eased = globalThis.harness ? p : rampProgress(Math.max(0,p));
+      const curX = originX + (targetX - originX) * eased;
+      syncGait(target.distance * eased, p, durationOut, walkDir < 0);
       anchor.style.left = `${curX}px`;
 
       if (p < 1) {
@@ -859,6 +901,7 @@
         // Arrived at edge! Stop walk, begin Peeking phase
         walkFrame = null;
         walking = false;
+        clearGait();
         anchor.classList.remove('walking');
         peekaboo.phase = 'peeking';
 
@@ -922,6 +965,7 @@
       const durationReturn = Math.max(1100, Math.min(2400, (target.distance / 115) * 1000));
       const startedReturn = performance.now();
       const fromX = parseFloat(anchor.style.left);
+      syncGait(0, 0, durationReturn, edge === 'right');
 
       function frameReturn(now) {
         if (returnGen !== walkGeneration || !walking || !peekaboo || peekaboo.phase !== 'return') return;
@@ -930,7 +974,9 @@
           return;
         }
         const p = Math.min(1, (now - startedReturn) / durationReturn);
-        const curX = fromX + (originX - fromX) * p;
+        const eased = globalThis.harness ? p : rampProgress(Math.max(0,p));
+        const curX = fromX + (originX - fromX) * eased;
+        syncGait(Math.abs(originX - fromX) * eased, p, durationReturn, edge === 'right');
         anchor.style.left = `${curX}px`;
 
         if (p < 1) {
@@ -939,6 +985,7 @@
           // Arrived back home!
           walkFrame = null;
           walking = false;
+          clearGait();
           anchor.classList.remove('walking', 'facing-left');
           const savedPos = peekaboo.originPos;
           peekaboo = null;
@@ -1481,13 +1528,15 @@
     const duration = Math.max(650, target.distance / between(preset.speed) * 1000);
     const started = performance.now();
     walkUntil = Date.now() + duration + 1000;
+    syncGait(0, 0, duration, target.x < x, true);
     function frame(now) {
       if (generation !== walkGeneration || !walking) return;
       if (isResting() || !document.hasFocus() || state.sleeping || motion.matches || !panel.hidden || dragging || activePose || reactionKind || typing()) {
         stopWalk(false); return;
       }
       const progress = Math.min(1, Math.max(0, (now - started) / duration));
-      const eased = progress * progress * (3 - 2 * progress);
+      const eased = rampProgress(progress);
+      syncGait(target.distance * eased, progress, duration, target.x < x, true);
       rememberPixels(x + (target.x - x) * eased, y + (target.y - y) * eased);
       position();
       if (progress < 1) walkFrame = requestAnimationFrame(frame);
@@ -1532,7 +1581,7 @@
     if (!cssResponse.ok) throw Error('Cannot load pet.css');
     const css = await cssResponse.text();
     // Decode first: a missing atlas should report a clear error instead of an invisible pet.
-    const spriteUrl = chrome.runtime.getURL('pet-sprites.png');
+    const spriteUrl = chrome.runtime.getURL('pet-sprites-hd.png');
     const atlas = new Image(); atlas.src = spriteUrl; await atlas.decode();
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);

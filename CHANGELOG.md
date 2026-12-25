@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] - Local review candidate
 
 ### Changed
+* Added a reference-based HD remaster with 384-pixel sprite cells at the original 192 CSS-pixel layout size; the old atlas remains untouched.
+* Eight independently drawn walking poses follow distance travelled, with drawn turn-to-walk / walk-to-sit transitions and gentle acceleration and deceleration. Yarn and peekaboo tracks also synchronize gait with travel.
+* Hand-drawn stretch, yawn, grooming, and curious poses replace several whole-body distortions; high-density popup art and toolbar icon are matched.
 * Autonomous exploration now visits varied locations within the viewport using the existing walking artwork and settles in place.
 * Connected routines progress from walking to curiosity, grooming or play, rest, and occasional timed naps. Calm travels less; Normal balances companionship and exploration; Playful makes more frequent, longer excursions.
 * Autonomous movement stays local to the foreground tab. A deliberate drag remains the shared manual placement across tabs and restarts. Manual care, Sleep/Hide, Quiet Mode, and reduced motion retain priority.

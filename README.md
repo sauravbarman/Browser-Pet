@@ -53,11 +53,12 @@ The suite covers popup actions, animation, Quiet Mode, reduced motion, state acr
 
 ## Local review candidate (unreleased)
 
-The next behavior update lets Lovebug explore different locations and settle there. She investigates a destination before grooming, playing, or resting. Calm favors quieter gestures and infrequent visits, Normal balances exploration with calm moments, and Playful explores and plays more. Autonomous visits remain local to the foreground tab; only manual drag placement follows other tabs and browsing restarts. The existing kitten art and settings are unchanged.
+The next behavior update lets Lovebug explore different locations and settle there. She investigates a destination before grooming, playing, or resting. Calm favors quieter gestures and infrequent visits, Normal balances exploration with calm moments, and Playful explores and plays more. Autonomous visits remain local to the foreground tab; only manual drag placement follows other tabs and browsing restarts. The HD review candidate remasters the same cream-and-taupe kitten design at 384px per sprite cell (192 CSS px on screen), with eight distance-synchronized walk poses, drawn turns, stretches and yawns. The original sprite and portrait files are retained; care and other settings are unchanged.
 
 ## Customize
 
 - Edit [messages.js](messages.js) to personalize notes and time-of-day greetings.
+- [pet-sprites-hd.png](pet-sprites-hd.png) is the remastered 1536 × 3840 atlas with 40 384 × 384 tiles, including eight walk poses and dedicated turn and gesture rows. [pet-sitting-hd.png](pet-sitting-hd.png) is its high-density popup portrait.
 - [pet-sprites.png](pet-sprites.png) is the 768 × 960 atlas with twenty 192 × 192 frames. [pet-sitting.png](pet-sitting.png) is the matching popup and toolbar portrait.
 - [pet.css](pet.css) controls presentation and movement. Open [test.html](test.html) locally in Chrome for the interactive playground.
 

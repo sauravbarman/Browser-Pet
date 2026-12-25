@@ -58,7 +58,7 @@ function bootstrap() {
   }
   window.chrome = {
     runtime: {
-      getURL: file => file === 'pet-sprites.png' ? parent.assets.png : file,
+      getURL: file => file === 'pet-sprites-hd.png' ? parent.assets.png : file,
       onMessage: { addListener() {} }
     },
     storage: {
@@ -109,7 +109,7 @@ async function scenarios(reducedOnly) {
   const results = [];
   const artwork = new Image();
   await new Promise((resolve, reject) => { artwork.onload = resolve; artwork.onerror = () => reject(Error('Atlas did not load')); artwork.src = assets.png; });
-  if (artwork.naturalWidth !== 768 || artwork.naturalHeight !== 960) throw Error('Wrong atlas geometry');
+  if (artwork.naturalWidth !== 1536 || artwork.naturalHeight !== 3840) throw Error('Wrong atlas geometry');
   function check(ok, message) { if (!ok) throw Error(message); }
   function close(actual, expected, message) { check(Math.abs(actual - expected) < .01, `${message}: ${actual} vs ${expected}`); }
   async function fresh() {
@@ -161,19 +161,26 @@ async function scenarios(reducedOnly) {
     });
     return results;
   }
-  for (const [name, random, animation] of [['stretch', .85, 'sprite-stretch'], ['twitch', .7, 'sprite-twitch']]) {
-    await scenario(`${name} keeps the sitting/blink animation on the sprite`, p => {
-      const sprite = p.root.querySelector('.sprite'), original = sprite.getAnimations()[0];
-      p.h.random(random); p.h.next();
-      check(p.anchor.classList.contains(name), 'Pose did not start');
-      check(p.style('.gesture').animationName === animation, 'Wrapper gesture absent');
-      check(sprite.getAnimations()[0] === original, 'Frame animation restarted or replaced');
-      check(p.style('.sprite').animationName === 'sprite-idle', 'Sprite frame sequence changed');
-      original.pause(); original.currentTime = 4400;
-      check(p.style('.sprite').backgroundPositionY === '-192px', 'Blink frames no longer advance');
-      p.pointer('pointerdown'); check(!p.anchor.classList.contains(name), 'Interaction did not cancel pose');
-    });
-  }
+  await scenario('stretch advances drawn poses without distorting the wrapper', p => {
+    p.h.random(.85); p.h.next();
+    check(p.anchor.classList.contains('stretch'), 'Pose did not start');
+    check(p.style('.gesture').animationName === 'none', 'Wrapper should not squash the kitten');
+    check(p.style('.sprite').animationName === 'hd-stretch', 'Drawn stretch not active');
+    const anim = p.root.querySelector('.sprite').getAnimations()[0];
+    anim.pause(); anim.currentTime = 800;
+    check(p.style('.sprite').backgroundPositionY === '-1344px', 'Drawn stretch row not displayed');
+    p.pointer('pointerdown'); check(!p.anchor.classList.contains('stretch'), 'Interaction did not cancel pose');
+  });
+  await scenario('twitch retains sitting and blink animation', p => {
+    const sprite=p.root.querySelector('.sprite'), original=sprite.getAnimations()[0];
+    p.h.random(.7); p.h.next();
+    check(p.anchor.classList.contains('twitch'), 'Pose did not start');
+    check(p.style('.gesture').animationName === 'sprite-twitch', 'Wrapper gesture absent');
+    check(sprite.getAnimations()[0] === original, 'Frame animation restarted or replaced');
+    original.pause(); original.currentTime=4400;
+    check(p.style('.sprite').backgroundPositionY === '-192px', 'Blink frames no longer advance');
+    p.pointer('pointerdown');check(!p.anchor.classList.contains('twitch'),'Interaction did not cancel pose');
+  });
   await scenario('sixth idle tick selects a walk without also starting a pose', p => {
     p.h.random(.85);
     for (let n = 0; n < 5; n++) { p.h.next(); p.h.tick(2000); }
@@ -295,7 +302,7 @@ for (const reduced of [false, true]) {
   test(`Chromium regressions${reduced ? ' with reduced motion' : ''}`, { skip: !browser }, () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lovebug-animation-'));
     const assets = { content: read('content.js'), css: read('pet.css'), messages: read('messages.js'),
-      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites.png')).toString('base64') };
+      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64') };
     const html = '<!doctype html><meta charset="utf-8"><pre id="results">RUNNING</pre><script>' +
       'window.assets=' + JSON.stringify(assets) + ';window.bootstrapText=' + JSON.stringify(bootstrap.toString()) + ';' +
       '(' + scenarios.toString() + ')(' + reduced + ').then(results=>{document.getElementById("results").textContent=JSON.stringify({ok:true,results})}).catch(error=>{document.getElementById("results").textContent=JSON.stringify({ok:false,error:error.stack})});</script>';
@@ -304,7 +311,7 @@ for (const reduced of [false, true]) {
       '--user-data-dir=' + path.join(temp, 'profile'), '--virtual-time-budget=15000',
       reduced ? '--force-prefers-reduced-motion' : '--force-prefers-no-reduced-motion',
       '--dump-dom', new URL('file:///' + file.replaceAll('\\', '/')).href
-    ], { encoding: 'utf8', timeout: 45000, maxBuffer: 5000000 });
+    ], { encoding: 'utf8', timeout: 45000, maxBuffer: 18000000 });
     assert.ifError(run.error);
     assert.equal(run.status, 0, run.stderr?.slice(-1000));
     const result = run.stdout.match(/<pre id="results">([\s\S]*?)<\/pre>/)?.[1];

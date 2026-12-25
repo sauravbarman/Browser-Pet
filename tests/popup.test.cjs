@@ -262,7 +262,10 @@ test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch w
   await chrome.pet(page, function () {
     this.querySelector('.kitten').dispatchEvent(new PointerEvent('pointerenter'));
   }.toString());
-  assert.equal(await pose('::before'), 'curious-tilt');
+  const spritePose = () => chrome.pet(page, function () {
+    return getComputedStyle(this.querySelector('.sprite')).animationName;
+  }.toString());
+  assert.match(await spritePose(), /^hd-look-(left|right)$/);
   const firstPet = await quickPet();
   const firstGesture = await pose();
   const secondPet = await quickPet();
@@ -273,7 +276,7 @@ test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch w
   await care(chrome, page, 'Sleep');
   await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'manual sleep');
   await chrome.pet(page, function () { this.querySelector('.kitten').click(); }.toString());
-  assert.equal(await pose(), 'wake-stretch');
+  assert.equal(await spritePose(), 'hd-stretch');
   await chrome.evaluate(page, 'document.querySelector("textarea").focus()');
   await waitFor(() => hasDisplay(chrome, page, 'none'), 'quiet time before automatic nap expires');
   await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({sleeping:true,wakeAt:Date.now()+300})');
@@ -282,7 +285,7 @@ test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch w
   assert.equal((await stored(chrome, ['sleeping'])).sleeping, true);
   await chrome.evaluate(page, 'document.querySelector("textarea").blur()');
   await waitFor(() => chrome.nodeInPet(page, '.anchor.waking'), 'automatic wake after editing');
-  assert.equal(await pose(), 'wake-stretch');
+  assert.equal(await spritePose(), 'hd-stretch');
 
   await chrome.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, page.sessionId);
   await waitFor(async () => await pose() === 'none', 'reduced motion style');

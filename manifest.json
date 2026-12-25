@@ -7,10 +7,10 @@
     "storage"
   ],
   "icons": {
-    "192": "pet-sitting.png"
+    "192": "pet-icon-hd.png"
   },
   "action": {
-    "default_icon": "pet-sitting.png",
+    "default_icon": "pet-icon-hd.png",
     "default_popup": "popup.html",
     "default_title": "Little Lovebug"
   },
@@ -35,7 +35,8 @@
       "resources": [
         "pet.svg",
         "pet.css",
-        "pet-sprites.png"
+        "pet-sprites.png",
+        "pet-sprites-hd.png"
       ],
       "matches": [
         "http://*/*",
