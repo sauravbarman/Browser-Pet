@@ -239,7 +239,9 @@ async function scenarios(reducedOnly) {
       else if (blocked === 'menu') p.root.querySelector('.kitten').click();
       else { const input = p.w.document.createElement('input'); p.w.document.body.append(input); input.focus(); }
       p.h.tick(220); check(!p.anchor.classList.contains('walking'), 'Walk started while interacting');
-      for (const cls of ['stretch', 'twitch', 'blink', 'look', 'look-left']) check(!p.anchor.classList.contains(cls), 'Pose started while interacting');
+      for (const cls of ['stretch', 'twitch', 'blink', 'look', 'look-left', 'curious-right', 'curious-left']) {
+        check(!p.anchor.classList.contains(cls), 'Pose started while interacting');
+      }
     });
   }
   await scenario('hide during a drag releases it and Show permits later walks', async p => {

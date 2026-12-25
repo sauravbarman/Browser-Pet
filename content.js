@@ -17,6 +17,12 @@
   let state = { ...defaults }, host, root, anchor, kitten, panel, bubble, reaction, title, meter, status;
   let dragging = null, moved = false, walking = false, walkFrame = null, walkGeneration = 0;
   let activePose = null, poseTimer, reactionKind = null;
+  let curiousDirection = 'right', lastPetReaction = -1;
+  const petReactions = [
+    { gesture: 'pet-nuzzle', symbols: ['♥', '♡', '♥'] },
+    { gesture: 'pet-hop', symbols: ['♡', '✧', '♡'] },
+    { gesture: 'pet-flutter', symbols: ['✦', '♥', '✧'] }
+  ];
   let bubbleTimer, reactionTimer, idleTimer, lastMessage = globalThis.harness ? Date.now() : (Date.now() - 30000), previousRandomMessage, idleCount = 0;
   let actionButtons = {}, clickTimer = null;
   let toyTimer = null, toyCleanup = null, lastToyKind = null, toyCount = 0;
@@ -36,8 +42,7 @@
     if (!state.sleeping || state.wakeAt === null || isResting()) return;
     autoWakeTimer = setTimeout(() => {
       if (state.sleeping && !isResting() && !dragging && panel.hidden) {
-        save({ sleeping: false });
-        react('waking');
+        wakePet();
       }
     }, Math.max(0, state.wakeAt - Date.now()));
   }
@@ -261,6 +266,7 @@
     clearTimeout(reactionTimer);
     reactionKind = null;
     anchor.classList.remove('petting', 'feeding', 'waking');
+    if (lastPetReaction !== -1) anchor.classList.remove(petReactions[lastPetReaction].gesture);
     reaction.replaceChildren();
   }
   function react(kind) {
@@ -268,15 +274,32 @@
     endReaction();
     reactionKind = kind;
     anchor.classList.add(kind);
-    const symbols = kind === 'feeding' ? ['●', '♥', '♥'] : kind === 'waking' ? ['✧', '✦', '✧'] : ['♥', '♡', '♥'];
+    let symbols = kind === 'feeding' ? ['●', '♥', '♥'] : ['✧', '✦', '✧'];
+    if (kind === 'petting') {
+      const choices = petReactions.length - 1;
+      lastPetReaction = (lastPetReaction + 1 + Math.floor(Math.random() * choices)) % petReactions.length;
+      const petReaction = petReactions[lastPetReaction];
+      anchor.classList.add(petReaction.gesture);
+      symbols = petReaction.symbols;
+    }
     for (const symbol of symbols) reaction.append(el('span', 'particle', symbol));
     reactionTimer = setTimeout(endReaction, 3200);
   }
   function pose(cls, duration) {
-    if (!canIdle()) return;
+    if (!canIdle()) return false;
     activePose = cls;
     anchor.classList.add(cls);
     poseTimer = setTimeout(clearPose, duration);
+    return true;
+  }
+  function curiousLook() {
+    if (pose('curious-' + curiousDirection, 1300)) {
+      curiousDirection = curiousDirection === 'right' ? 'left' : 'right';
+    }
+  }
+  function wakePet() {
+    save({ sleeping: false });
+    react('waking');
   }
   function clearPose() {
     clearTimeout(poseTimer);
@@ -1309,7 +1332,7 @@
             else if (idleCount % 18 === 0) { toyCount++; tryStartToy(); }
             else if (shouldPeekaboo()) tryStartPeekaboo();
             else if (n < .42) pose('blink', 650);
-            else if (n < .62) pose(Math.random() < .5 ? 'look' : 'look-left', 1700);
+            else if (n < .62) curiousLook();
             else if (n < .78) pose('twitch', 600);
             else if (n < .9) pose('stretch', 1900);
             else if (n < .98) walk();
@@ -1326,7 +1349,7 @@
             } else if (n < .22) {
               pose('blink', 650);
             } else if (n < .42) {
-              pose(Math.random() < .5 ? 'look' : 'look-left', 1700);
+              curiousLook();
             } else if (n < .60) {
               pose('twitch', 600);
             } else if (n < .76) {
@@ -1405,7 +1428,7 @@
         stopWalk(false); clearPose();
         tryStartToy('yarn');
       },
-      'Sleep': () => save({ sleeping: true }), 'Wake up': () => { save({ sleeping: false }); react('waking'); },
+      'Sleep': () => save({ sleeping: true }), 'Wake up': wakePet,
       'Rename': () => { rename.hidden = !rename.hidden; input.value = state.name; position(); if (!rename.hidden) input.focus(); },
       'Hide': () => save({ hidden: true })
     };
@@ -1422,6 +1445,7 @@
     anchor.append(kitten, panel, bubble, reaction); root.append(anchor);
     try { state = clean(await chrome.storage.local.get(defaults)); } catch { /* defaults */ }
     document.documentElement.append(host); syncQuiet(); render();
+    kitten.addEventListener('pointerenter', curiousLook);
     kitten.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       const wasPeeking = Boolean(peekaboo);
@@ -1447,7 +1471,7 @@
       clearTimeout(clickTimer);
       const openMenu = () => {
         stopWalk(); clearPose(); cancelPeekaboo(true); cancelGift();
-        if (state.sleeping) save({ sleeping: false });
+        if (state.sleeping) wakePet();
         panel.hidden = !panel.hidden; bubble.hidden = true; kitten.setAttribute('aria-expanded', String(!panel.hidden)); position();
       };
       if (e.detail === 0) { openMenu(); return; }

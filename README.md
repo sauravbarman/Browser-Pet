@@ -41,6 +41,7 @@ Everything runs completely locally within your browser. There are **zero trackin
 | 🔄 **Cross-Tab Synchronization** | Name, happiness, sleep state, and visibility stay synchronized across all open Chrome tabs via Chrome's local extension storage. |
 | ♿ **Accessibility & Motion** | Respects operating system reduced-motion settings, uses isolated closed Shadow DOM, and supports full keyboard navigation (`Tab`, `Enter`, `Escape`). |
 | **Quiet Mode** | Temporarily tucks Lovebug away in the current tab during full screen or while an editable text field has focus. She returns when you leave full screen or the field, subject to your Show setting. |
+| **Personality** | Curious little tilts when she's idle or you hover over her, a stretch after waking, and three quick-pet reactions that avoid immediate repeats. |
 
 ---
 

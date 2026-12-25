@@ -341,3 +341,50 @@ test('Unpacked Chrome hides only the local kitten during editing and fullscreen 
   await waitFor(() => hasDisplay(chrome, page, 'block'), 'kitten to return after explicit Show');
   assert.ok(await chrome.nodeInPet(page, '.anchor.sleeping'));
 });
+
+test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch with motion safeguards', { timeout: 30000 }, async t => {
+  const url = await localPage(t);
+  const chrome = await openChrome(await disposableProfile(t));
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({surpriseGifts:false})');
+  const page = await visit(chrome, url, 1000, 700, 'no-preference');
+  await chrome.call('Target.activateTarget', { targetId: page.targetId });
+  const pose = () => chrome.pet(page, function () {
+    return getComputedStyle(this.querySelector('.gesture')).animationName;
+  }.toString());
+  const quickPet = () => chrome.pet(page, function () {
+    this.querySelector('.kitten').dispatchEvent(new MouseEvent('dblclick'));
+    return this.querySelector('.reaction').textContent;
+  }.toString());
+  await chrome.pet(page, function () {
+    this.querySelector('.kitten').dispatchEvent(new PointerEvent('pointerenter'));
+  }.toString());
+  assert.equal(await pose(), 'curious-tilt');
+  const firstPet = await quickPet();
+  const firstGesture = await pose();
+  const secondPet = await quickPet();
+  assert.ok(firstPet && secondPet);
+  assert.notEqual(secondPet, firstPet, 'Consecutive quick pets use different feedback');
+  assert.notEqual(await pose(), firstGesture, 'Consecutive quick pets use different gestures');
+
+  await care(chrome, page, 'Sleep');
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'manual sleep');
+  await chrome.pet(page, function () { this.querySelector('.kitten').click(); }.toString());
+  assert.equal(await pose(), 'wake-stretch');
+  await chrome.evaluate(page, 'document.querySelector("textarea").focus()');
+  await waitFor(() => hasDisplay(chrome, page, 'none'), 'quiet time before automatic nap expires');
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({sleeping:true,wakeAt:Date.now()+300})');
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'automatic nap');
+  await delay(450);
+  assert.equal((await stored(chrome, ['sleeping'])).sleeping, true);
+  await chrome.evaluate(page, 'document.querySelector("textarea").blur()');
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.waking'), 'automatic wake after editing');
+  assert.equal(await pose(), 'wake-stretch');
+
+  await chrome.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, page.sessionId);
+  await waitFor(async () => await pose() === 'none', 'reduced motion style');
+  assert.ok(await quickPet(), 'Reduced motion still renders petting feedback');
+  assert.equal(await pose(), 'none');
+  await care(chrome, page, 'Sleep');
+  await chrome.pet(page, function () { this.querySelector('.kitten').click(); }.toString());
+  assert.equal(await pose(), 'none', 'Reduced motion suppresses the wake stretch');
+});
