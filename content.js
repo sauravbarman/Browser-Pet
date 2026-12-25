@@ -1220,6 +1220,36 @@
 
   globalThis.__lovebugGift = tryStartGift;
 
+  function startQuickAction(action, toyKind) {
+    if (document.hidden) return 'Switch to the tab where you want to play.';
+    if (document.fullscreenElement) return 'Exit full screen to use this action.';
+    if (action === 'gift' && !state.surpriseGifts) return 'Turn on Surprise gifts to deliver a gift.';
+    if (action !== 'gift' && motion.matches) return 'This animation is paused while reduced motion is on.';
+    if (!panel.hidden || dragging || typing()) return 'Close the care menu or finish interacting with the page, then try again.';
+
+    if (state.hidden || state.sleeping) void save({ hidden: false, sleeping: false });
+    stopWalk();
+    clearPose();
+    endReaction();
+    cancelToy();
+    cancelPeekaboo(true);
+    cancelGift();
+    bubble.hidden = true;
+
+    if (action === 'toy') {
+      tryStartToy(toyKind);
+      if (toyCleanup) return 'Playtime started with kitten! 🐾';
+    } else if (action === 'gift') {
+      tryStartGift();
+      if (currentGift) return 'Gift delivered to your kitten! 🎁';
+    } else {
+      if (!getPeekabooTarget()) return 'Move your kitten closer to the left or right edge for peekaboo.';
+      tryStartPeekaboo();
+      if (peekaboo) return 'Peekaboo started! 🙈';
+    }
+    return 'Your kitten is busy. Try again in a moment.';
+  }
+
   function schedule() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
@@ -1434,29 +1464,10 @@
       else if ('position' in patch) stopWalk(false);
       if (patch.hidden || patch.sleeping || patch.surpriseGifts === false) { stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift(); }
       state = clean({ ...state, ...patch }); render();
-      if (changes.triggerGiftNow) {
-        if (!state.hidden && !document.hidden && !motion.matches) {
-          if (state.sleeping) { save({ sleeping: false }); react('waking'); }
-          cancelToy(); cancelPeekaboo(true); tryStartGift();
-        }
-      }
-      if (changes.triggerToyNow) {
-        if (!state.hidden && !document.hidden && !motion.matches) {
-          if (state.sleeping) { save({ sleeping: false }); react('waking'); }
-          stopWalk(false); clearPose(); cancelGift(); cancelPeekaboo(true); cancelToy();
-          const raw = changes.triggerToyNow.newValue;
-          const kind = (typeof raw === 'string' && ['yarn', 'butterfly', 'heart'].includes(raw))
-            ? raw
-            : (raw && typeof raw === 'object' && raw.kind) ? raw.kind : null;
-          tryStartToy(kind);
-        }
-      }
-      if (changes.triggerPeekNow) {
-        if (!state.hidden && !document.hidden && !motion.matches) {
-          if (state.sleeping) { save({ sleeping: false }); react('waking'); }
-          cancelToy(); cancelGift(); tryStartPeekaboo();
-        }
-      }
+    });
+    chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+      if (message?.type !== 'lovebug:quick-action' || !['toy', 'gift', 'peekaboo'].includes(message.action)) return;
+      respond({ status: startQuickAction(message.action, message.toyKind || 'yarn') });
     });
     anchor.classList.toggle('paused', document.hidden);
     schedule();

@@ -217,8 +217,10 @@
 
     // Standalone Storage Mock
     if (!window.chrome) window.chrome = {};
+    let _quickAction;
     if (!chrome.runtime) chrome.runtime = {
-      getURL: (p) => p
+      getURL: (p) => p,
+      onMessage: { addListener: (fn) => { _quickAction = fn; } }
     };
     const _storageData = {
       name: 'Lovebug',
@@ -267,8 +269,8 @@
     }
 
     function triggerToy(kind) {
-      chrome.storage.local.set({ triggerToyNow: kind || 'yarn' });
-      setStatus('Playing with ' + (kind || 'yarn') + ' toy! 🐾');
+      _quickAction?.({ type: 'lovebug:quick-action', action: 'toy', toyKind: kind }, null,
+        (response) => setStatus(response.status));
     }
 
     function triggerPeekaboo() {

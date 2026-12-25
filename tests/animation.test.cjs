@@ -57,7 +57,10 @@ function bootstrap() {
     return changes;
   }
   window.chrome = {
-    runtime: { getURL: file => file === 'pet-sprites.png' ? parent.assets.png : file },
+    runtime: {
+      getURL: file => file === 'pet-sprites.png' ? parent.assets.png : file,
+      onMessage: { addListener() {} }
+    },
     storage: {
       local: {
         get: async defaults => ({ ...defaults, ...clone(data) }),

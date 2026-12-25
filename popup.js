@@ -79,52 +79,25 @@ if (messagesToggle) {
   });
 }
 
-const btnGiftNow = document.getElementById('btnGiftNow');
-const btnToyNow = document.getElementById('btnToyNow');
-
-if (btnGiftNow) {
-  btnGiftNow.addEventListener('click', async () => {
+let latestAction = 0;
+for (const [buttonId, action] of [
+  ['btnGiftNow', 'gift'],
+  ['btnToyNow', 'toy'],
+  ['btnPeekNow', 'peekaboo']
+]) {
+  document.getElementById(buttonId).addEventListener('click', async () => {
+    const request = ++latestAction;
+    let feedback = 'Open or refresh an ordinary webpage, then try again.';
     try {
-      if (!toggle.checked) {
-        toggle.checked = true;
-        await chrome.storage.local.set({ hidden: false });
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id != null) {
+        const response = await chrome.tabs.sendMessage(tab.id, { type: 'lovebug:quick-action', action });
+        if (response?.status) feedback = response.status;
       }
-      await chrome.storage.local.set({ triggerGiftNow: Date.now() });
-      status.textContent = 'Gift delivered to your kitten! 🎁';
     } catch {
-      status.textContent = 'Could not deliver gift. Try again.';
+      // Restricted pages and tabs that need a reload have no content-script receiver.
     }
-  });
-}
-
-if (btnToyNow) {
-  btnToyNow.addEventListener('click', async () => {
-    try {
-      if (!toggle.checked) {
-        toggle.checked = true;
-        await chrome.storage.local.set({ hidden: false });
-      }
-      await chrome.storage.local.set({ triggerToyNow: 'yarn' });
-      status.textContent = 'Playtime started with kitten! 🐾';
-    } catch {
-      status.textContent = 'Could not start toy. Try again.';
-    }
-  });
-}
-
-const btnPeekNow = document.getElementById('btnPeekNow');
-if (btnPeekNow) {
-  btnPeekNow.addEventListener('click', async () => {
-    try {
-      if (!toggle.checked) {
-        toggle.checked = true;
-        await chrome.storage.local.set({ hidden: false });
-      }
-      await chrome.storage.local.set({ triggerPeekNow: Date.now() });
-      status.textContent = 'Peekaboo started! 🙈';
-    } catch {
-      status.textContent = 'Could not start peekaboo. Try again.';
-    }
+    if (request === latestAction) status.textContent = feedback;
   });
 }
 

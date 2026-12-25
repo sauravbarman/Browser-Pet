@@ -100,14 +100,10 @@ Everything runs completely locally within your browser. There are **zero trackin
 
 ## 🧪 Automated Testing
 
-If you have Node.js installed, you can run the built-in test suites without any dependencies:
+With Node.js 24 and Chrome installed, run the full suite without installing any packages:
 
 ```bash
-# Run core animation and interaction tests
-node --test tests/animation.test.cjs
-
-# Run edge peekaboo regression tests
-node --test tests/peekaboo.test.cjs
+node --test tests/*.test.cjs
 ```
 
 The tests verify:
@@ -116,6 +112,10 @@ The tests verify:
 - Interrupted walking and dragged position persistence.
 - Time-of-day message pool structures and anti-repeat logic.
 - Reduced-motion accessibility compliance.
+- Surprise gifts and edge peekaboo.
+- Repeat popup actions and status messages using the unpacked extension in a fresh Chrome profile.
+
+Set `LOVEBUG_TEST_BROWSER` to the full Chrome executable path if Chrome is installed in a custom location. GitHub Actions runs the same suite on pushes and pull requests.
 
 ---
 
