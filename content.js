@@ -18,7 +18,8 @@
     position: null,
     surpriseGifts: true,
     giftFrequency: 'normal',
-    giftMessages: true
+    giftMessages: true,
+    purrEnabled: false
   };
   let state = { ...defaults }, host, root, anchor, kitten, panel, bubble, reaction, title, meter, status;
   let dragging = null, moved = false, walking = false, walkFrame = null, walkGeneration = 0;
@@ -50,6 +51,176 @@
   let quietReason = null;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let syncAtlasPrewarm;
+  let stroke = null, strokeTimer, strokeRewardAt = 0, menuPendingUntil = 0;
+  let purrContext = null, purrBuffer = null, purrVoice = null, purrIdleTimer;
+
+  function stopPurr() {
+    const voice = purrVoice;
+    purrVoice = null;
+    if (!voice) return;
+    try {
+      const now = voice.context.currentTime;
+      voice.gain.gain.cancelScheduledValues(now);
+      voice.gain.gain.setTargetAtTime(0, now, .012);
+      voice.source.stop(now + .06);
+    } catch { try { voice.source.disconnect(); } catch {} }
+  }
+  function releasePurr() {
+    clearTimeout(purrIdleTimer);
+    stopPurr();
+    const context = purrContext;
+    purrContext = purrBuffer = null;
+    if (context) {
+      try { void context.close().catch(() => {}); } catch {}
+    }
+  }
+  function schedulePurrRelease() {
+    clearTimeout(purrIdleTimer);
+    if (purrContext) purrIdleTimer = setTimeout(releasePurr, 30000);
+  }
+  // Only a trusted mouse click may create or resume an audio context.
+  function unlockPurr(e) {
+    if (!state.purrEnabled || !e.isTrusted || e.detail < 1 || e.button !== 0 ||
+        (e.pointerType && e.pointerType !== 'mouse') || motion.matches ||
+        isResting() || !document.hasFocus() || !globalThis.AudioContext) return;
+    try {
+      if (!purrContext || purrContext.state === 'closed') {
+        purrContext = new AudioContext();
+        purrBuffer = null;
+      }
+      if (purrContext.state === 'suspended') void purrContext.resume().catch(() => {});
+      schedulePurrRelease();
+    } catch { releasePurr(); }
+  }
+  function playPurr() {
+    const context = purrContext;
+    if (!state.purrEnabled || !context || context.state !== 'running' || purrVoice) return;
+    try {
+      if (!purrBuffer) {
+        const rate = context.sampleRate;
+        const buffer = context.createBuffer(1, Math.floor(rate * 1.6), rate);
+        const samples = buffer.getChannelData(0);
+        const alpha = 1 - Math.exp(-2 * Math.PI * 175 / rate);
+        let low = 0, smooth = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const t = i / rate;
+          low += alpha * (Math.random() * 2 - 1 - low);
+          smooth += alpha * (low - smooth);
+          const pulse = .72 + .28 * Math.sin(2 * Math.PI * 24 * t);
+          samples[i] = smooth * pulse * (.82 + .18 * Math.sin(2 * Math.PI * 1.25 * t));
+        }
+        purrBuffer = buffer;
+      }
+      const source = context.createBufferSource(), gain = context.createGain();
+      source.buffer = purrBuffer;
+      const now = context.currentTime;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(.16, now + .08);
+      gain.gain.setValueAtTime(.16, now + 1.25);
+      gain.gain.linearRampToValueAtTime(0, now + 1.58);
+      source.connect(gain);
+      gain.connect(context.destination);
+      const voice = { source, gain, context };
+      source.onended = () => {
+        source.disconnect(); gain.disconnect();
+        if (purrVoice === voice) purrVoice = null;
+      };
+      source.start();
+      purrVoice = voice;
+      schedulePurrRelease();
+    } catch { releasePurr(); }
+  }
+
+  function endStroke() {
+    clearTimeout(strokeTimer);
+    if (stroke?.active) {
+      anchor.classList.remove('stroking');
+      anchor.style.removeProperty('--stroke-x');
+      stopPurr();
+    }
+    stroke = null;
+  }
+  function canStroke() {
+    return !isResting() && !state.sleeping && !motion.matches && document.hasFocus() &&
+      !document.fullscreenElement && !typing() && panel.hidden && bubble.hidden &&
+      !dragging && !walking && !reactionKind && !toyCleanup && !chasingYarn &&
+      !peekaboo && !currentGift && performance.now() >= menuPendingUntil &&
+      (!activePose || activePose === 'curious-left' || activePose === 'curious-right');
+  }
+  function strokeFrame(column) {
+    if (stroke.column === column) return;
+    stroke.column = column;
+    anchor.style.setProperty('--stroke-x', (-PET_SIZE * column) + 'px');
+  }
+  function settleStroke() {
+    if (!stroke?.active || !canStroke()) { endStroke(); return; }
+    stopPurr();
+    strokeFrame(3);
+    strokeTimer = setTimeout(() => {
+      if (!stroke?.active || !canStroke()) { endStroke(); return; }
+      strokeFrame(0);
+      strokeTimer = setTimeout(endStroke, 120);
+    }, 260);
+  }
+  function followStroke(e) {
+    if (e.pointerType !== 'mouse' || e.isPrimary === false || e.buttons !== 0 || !canStroke()) {
+      endStroke(); return;
+    }
+    // Map the zoomed button back to the atlas cell, excluding transparent margins.
+    const rect = kitten.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * PET_SIZE / rect.width;
+    const y = (e.clientY - rect.top) * PET_SIZE / rect.height;
+    const head = ((x - 96) / 60) ** 2 + ((y - 80) / 49) ** 2 <= 1;
+    const body = ((x - 96) / 49) ** 2 + ((y - 132) / 40) ** 2 <= 1;
+    if (!head && !body) { endStroke(); return; }
+    const now = performance.now();
+    if (stroke && (stroke.id !== e.pointerId || now - stroke.last > 420)) endStroke();
+    if (!stroke) {
+      stroke = { id: e.pointerId, start: now, last: now, x, y, originX: x, originY: y,
+        axis: null, direction: 0, extreme: 0, active: false, column: -1 };
+      strokeTimer = setTimeout(endStroke, 420);
+      return;
+    }
+    const s = stroke;
+    const distance = Math.hypot(x - s.x, y - s.y);
+    if (distance < 2) return;
+    // Reject discontinuous jumps and rapid scrubbing. Tiny jitter cannot extend a hold.
+    if (distance > 85 || distance > 18 + (now - s.last) * 1.3) {
+      endStroke(); return;
+    }
+    s.x = x; s.y = y; s.last = now;
+    clearTimeout(strokeTimer);
+    if (!s.active) {
+      strokeTimer = setTimeout(endStroke, 420);
+      const dx = x - s.originX, dy = y - s.originY;
+      if (!s.axis) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 23) return;
+        s.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+        s.direction = Math.sign(s.axis === 'x' ? dx : dy);
+        s.extreme = s[s.axis];
+        return;
+      }
+      const travel = (s[s.axis] - s.extreme) * s.direction;
+      if (travel > 0) s.extreme = s[s.axis];
+      if (travel > -18 || now - s.start < 220) return;
+      clearTimeout(strokeTimer);
+      clearPose();
+      s.active = true;
+      anchor.classList.add('stroking');
+      resetRoutine(true);
+      if (now >= strokeRewardAt) {
+        strokeRewardAt = now + 8000;
+        if (state.happiness < 100) {
+          state.happiness = Math.min(100, state.happiness + 5);
+          render();
+          void store({ happiness: state.happiness });
+        }
+      }
+      playPurr();
+    }
+    strokeFrame(x < 87 ? 1 : x > 105 ? 2 : 3);
+    strokeTimer = setTimeout(settleStroke, 320);
+  }
   // Identify our own position notifications so a delayed storage echo cannot
   // rewind a newer drag/walk. Other tabs still receive and apply our position.
   const positionWriter = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -147,10 +318,12 @@
       position: data.position && Number.isFinite(data.position.x) && Number.isFinite(data.position.y) ? { x: data.position.x, y: data.position.y } : null,
       surpriseGifts: data.surpriseGifts !== false,
       giftFrequency: ['rare', 'normal', 'frequent'].includes(data.giftFrequency) ? data.giftFrequency : 'normal',
-      giftMessages: data.giftMessages !== false
+      giftMessages: data.giftMessages !== false,
+      purrEnabled: data.purrEnabled === true
     };
   }
   async function save(patch) {
+    endStroke();
     if ('sleeping' in patch && !('wakeAt' in patch)) patch = { ...patch, wakeAt: null };
     // Capture the visible walk position before rendering any changed preference.
     if (stopWalk(false) && globalThis.harness) patch = { position: state.position, ...patch };
@@ -186,6 +359,8 @@
     render();
   }
   function pauseActivities() {
+    endStroke(); releasePurr();
+    menuPendingUntil = 0;
     clearTimeout(clickTimer);
     resetRoutine(true);
     stopWalk(); stopDrag(); clearPose(); endReaction(); cancelToy(); cancelPeekaboo(true); cancelGift();
@@ -279,6 +454,7 @@
   }
   function render() {
     if (!host) return;
+    if (isResting() || state.sleeping) { endStroke(); releasePurr(); }
     // Track sleeping state before DOM update to detect transitions
     const wasSleeping = anchor.classList.contains('sleeping');
     const wasResting = anchor.classList.contains('paused');
@@ -321,7 +497,7 @@
     syncAtlasPrewarm?.();
   }
   function say(text) {
-    if (isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || chasingYarn || activePose || reactionKind || peekaboo || currentGift) return false;
+    if (stroke?.active || isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || chasingYarn || activePose || reactionKind || peekaboo || currentGift) return false;
     bubble.textContent = text; bubble.hidden = false; position();
     const duration = globalThis.harness ? 7000 : 4500;
     bubbleUntil = Date.now() + duration;
@@ -337,6 +513,7 @@
     reaction.replaceChildren();
   }
   function react(kind) {
+    endStroke();
     stopWalk(); clearPose(); cancelPeekaboo(true);
     endReaction();
     // Flush the removed feeding class so consecutive feeds restart at the sniff.
@@ -388,10 +565,12 @@
     toyUntil = Date.now() + 22000;
   }
   function canIdle() {
+    if (stroke?.active) return false;
     return !isResting() && !state.sleeping && !motion.matches &&
       panel.hidden && bubble.hidden && !dragging && !walking && !activePose && !reactionKind && !toyCleanup && !peekaboo && !currentGift && !typing();
   }
   function canGift() {
+    if (stroke?.active) return false;
     return !isResting() && !state.sleeping &&
       panel.hidden && bubble.hidden && !dragging && !walking && !activePose && !reactionKind && !toyCleanup && !peekaboo && !currentGift &&
       !typing() && !Boolean(document.fullscreenElement);
@@ -1686,6 +1865,7 @@
   globalThis.__lovebugGift = tryStartGift;
 
   function startQuickAction(action, toyKind) {
+    endStroke();
     syncQuiet();
     resetRoutine(true);
     if (document.hidden) return 'Switch to the tab where you want to play.';
@@ -1960,6 +2140,10 @@
     if (state.giftFrequency !== defaults.giftFrequency) giftCooldown = getGiftInterval(state.giftFrequency);
     document.documentElement.append(host); syncQuiet(); render();
     kitten.addEventListener('pointerenter', curiousLook);
+    kitten.addEventListener('pointermove', followStroke);
+    for (const type of ['pointerleave', 'pointerdown', 'pointercancel', 'lostpointercapture']) {
+      kitten.addEventListener(type, endStroke);
+    }
     kitten.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       resetRoutine(true);
@@ -1983,8 +2167,13 @@
     kitten.addEventListener('click', e => {
       if (moved && e.detail !== 0) { moved = false; return; }
       if (e.detail > 1) return;
+      endStroke();
+      unlockPurr(e);
+      menuPendingUntil = e.detail === 0 ? 0 : performance.now() + 220;
       clearTimeout(clickTimer);
       const openMenu = () => {
+        menuPendingUntil = 0;
+        endStroke();
         resetRoutine(true);
         stopWalk(); clearPose();
         if (chasingYarn) cancelToy(false);
@@ -1996,6 +2185,8 @@
       clickTimer = setTimeout(openMenu, 220);
     });
     kitten.addEventListener('dblclick', e => {
+      menuPendingUntil = 0;
+      endStroke();
       clearTimeout(clickTimer);
       if (moved) { moved = false; return; }
       panel.hidden = true; bubble.hidden = true; kitten.setAttribute('aria-expanded', 'false');
@@ -2008,13 +2199,15 @@
         panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); kitten.focus();
       }
     });
-    document.addEventListener('keydown', () => { bubble.hidden = true; }, true);
-    document.addEventListener('focusin', syncQuiet, true);
+    document.addEventListener('keydown', () => { endStroke(); bubble.hidden = true; }, true);
+    document.addEventListener('focusin', () => { endStroke(); syncQuiet(); }, true);
     document.addEventListener('focusout', () => queueMicrotask(syncQuiet), true);
     document.addEventListener('fullscreenchange', syncQuiet, true);
     addEventListener('pageshow', syncQuiet);
-    addEventListener('blur', () => { if (chasingYarn) cancelToy(false); });
+    addEventListener('blur', () => { endStroke(); releasePurr(); if (chasingYarn) cancelToy(false); });
+    addEventListener('pagehide', () => { endStroke(); releasePurr(); });
     addEventListener('resize', () => {
+      endStroke();
       resetRoutine(true);
       stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
       stopDrag();
@@ -2031,6 +2224,8 @@
       scheduleAutoWake();
     });
     motion.addEventListener('change', () => {
+      endStroke();
+      if (motion.matches) releasePurr();
       if (motion.matches) {
         resetRoutine(true);
         stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift();
@@ -2053,11 +2248,15 @@
       // may still update name, happiness and visibility without moving the kitten.
       if (dragging || patch.position?.writer === positionWriter) delete patch.position;
       else if ('position' in patch) {
+        endStroke();
         resetRoutine(true);
         recentStops = [];
         cancelPeekaboo(false); cancelToy(false); stopWalk(false);
       }
       if (patch.hidden || patch.sleeping || patch.surpriseGifts === false) { resetRoutine(true); stopWalk(); clearPose(); cancelToy(); cancelPeekaboo(true); cancelGift(); }
+      // Happiness-only notifications include our own reward. Keep the live pose intact.
+      if ('purrEnabled' in patch && patch.purrEnabled !== true) releasePurr();
+      if (patch.hidden || patch.sleeping || 'activity' in patch || patch.surpriseGifts === false) endStroke();
       const previousActivity = state.activity;
       const previousGiftFrequency = state.giftFrequency;
       state = clean({ ...state, ...patch }); render();

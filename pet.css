@@ -89,6 +89,9 @@
   transition:none;
 }
 .anchor.petting .sprite{background-position:-576px 0;animation:hd-pet-nuzzle 3.2s step-end 1 both}
+/* Direct strokes select complete drawings from gesture row 0. */
+.anchor.stroking .gesture,.anchor.stroking .sprite{animation:none;transform:none;transition:none}
+.anchor.stroking .sprite{background-image:var(--gesture-atlas)!important;background-size:768px 768px;background-position:var(--stroke-x,0px) 0;background-repeat:no-repeat}
 /* Eating atlas: 4 x 2 drawn poses, including the floor-aligned bowl. */
 .anchor.feeding .sprite{
   background-image:var(--eat-atlas)!important;

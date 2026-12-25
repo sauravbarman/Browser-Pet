@@ -7,6 +7,7 @@ const giftOptions = document.getElementById('giftOptions');
 const frequencySelect = document.getElementById('giftFrequency');
 const messagesToggle = document.getElementById('giftMessages');
 const activitySelect = document.getElementById('activity');
+const purrToggle = document.getElementById('purrEnabled');
 
 function showActivity(value) {
   activitySelect.value = ['calm', 'normal', 'playful'].includes(value) ? value : 'normal';
@@ -34,11 +35,26 @@ chrome.storage.local.get({
   surpriseGifts: true,
   giftFrequency: 'normal',
   giftMessages: true,
+  purrEnabled: false,
   activity: 'normal'
 }).then(data => {
   display(data);
   showActivity(data.activity);
+  if (purrToggle) purrToggle.checked = data.purrEnabled === true;
 }).catch(() => { status.textContent = 'Storage is unavailable. Try opening this again.'; });
+
+if (purrToggle) purrToggle.addEventListener('change', async () => {
+  const enabled = purrToggle.checked;
+  purrToggle.disabled = true;
+  try {
+    await chrome.storage.local.set({ purrEnabled: enabled });
+  } catch {
+    purrToggle.checked = !enabled;
+    status.textContent = 'Could not save the purr setting. Try again.';
+  } finally {
+    purrToggle.disabled = false;
+  }
+});
 
 activitySelect.addEventListener('change', async () => {
   try {
@@ -125,6 +141,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.name) petName.textContent = changes.name.newValue || 'Lovebug';
   if (changes.hidden) toggle.checked = !changes.hidden.newValue;
   if (changes.activity) showActivity(changes.activity.newValue);
+  if (changes.purrEnabled && purrToggle) purrToggle.checked = changes.purrEnabled.newValue === true;
   if (changes.surpriseGifts && giftsToggle) {
     giftsToggle.checked = changes.surpriseGifts.newValue !== false;
     if (giftOptions) giftOptions.hidden = !giftsToggle.checked;
