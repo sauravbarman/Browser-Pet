@@ -171,6 +171,26 @@
 .toy-yarn-fixed{position:fixed!important;z-index:2147483646!important;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .toy-yarn-fixed.yarn-controlled{animation:none}
 .toy-yarn-fixed.yarn-held{cursor:grabbing}
+
+/* Interactive yarn jump: 4 x 2 drawn poses at 192 logical pixels per cell. */
+@media(prefers-reduced-motion:no-preference){
+  .anchor.yarn-look-up:not(.yarn-jump) .sprite{ animation:none;background-image:var(--play-atlas)!important;background-size:768px 384px;background-position:0 0;transform:scaleX(var(--yarn-look-mirror,1)); }
+  .anchor.yarn-jump .kitten{ transform:translateY(var(--yarn-rise,0px)); transition:none; }
+  .anchor.yarn-jump .gesture{
+    animation:none;
+    transition:none;
+    transform:none;
+  }
+  .anchor.yarn-jump .sprite{
+    animation:none;
+    transition:none;
+    background-image:var(--play-atlas)!important;
+    background-size:768px 384px;
+    background-position:var(--yarn-pose,0px 0px);
+    background-repeat:no-repeat;
+    transform:scaleX(var(--yarn-mirror,1));
+  }
+}
 @keyframes toy-yarn-wobble{0%,100%{transform:rotate(0deg)}50%{transform:rotate(8deg)}}
 
 /* Cat batting / pouncing gesture when swatting yarn ball */

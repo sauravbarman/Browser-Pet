@@ -440,7 +440,9 @@
     const spawnDist = 130 + Math.random() * 70;
     let ballX = Math.max(16, Math.min(innerWidth - 38, catX + 96 + spawnSide * spawnDist));
     const ballSize = 22;
-    const ballY = clampToyY(catFloor, ballSize);
+    const floorY = clampToyY(catFloor, ballSize);
+    const maxLift = floorY; // The ball can rise anywhere on screen; only the jump is reach-limited.
+    let ballY = floorY, fallSpeed = 0;
 
     // Ball lives in the shadow root with position:fixed so it's screen-absolute
     const ball = document.createElement('div');
@@ -459,6 +461,8 @@
       timers.forEach(clearTimeout);
       clearPose();
       if (chaseFrame !== null) cancelAnimationFrame(chaseFrame);
+      clearJump();
+      clearYarnLook();
       chaseFrame = null;
       releaseBallCapture();
       if (walking) stopWalk(persist && !chasingYarn);
@@ -473,6 +477,13 @@
     // Interactive yarn owns its pointer and RAF separately from kitten dragging.
     let grip = null, chaseFrame = null, previousTime = 0, travelled = 0;
     const chaseSpeed = 180; // CSS pixels per second
+    const acceleration = 960;
+    let chaseVelocity = 0;
+    // The existing kitten button is zoomed to .85 and aligned to the bottom.
+    const kittenScale = .85;
+    const maxRise = Math.max(0, Math.min(120, ay + PET_SIZE * (1 - kittenScale) - 4));
+    const pawReach = 104;
+    let jump = null, nextJumpAt = 0, lastLeap = null;
     const reach = 32;
     trackToy(cleanup);
 
@@ -497,10 +508,96 @@
     function moveBall(e) {
       if (!grip || e.pointerId !== grip.id || !Number.isFinite(e.clientX)) return;
       const nextX = clampToyX(e.clientX - grip.offset, ballSize);
+      if (Number.isFinite(e.clientY)) {
+        ballY = Math.max(floorY - maxLift, Math.min(floorY, e.clientY - grip.offsetY));
+        ball.style.top = ballY + 'px';
+      }
       const radians = (nextX - grip.startX) / (ballSize / 2);
       ballX = nextX;
       ball.style.left = ballX + 'px';
       ball.style.transform = `${grip.rotation} rotate(${radians}rad)`;
+    }
+
+    function clearYarnLook() {
+      anchor.classList.remove('yarn-look-up');
+      anchor.style.removeProperty('--yarn-look-mirror');
+    }
+
+    function clearJump() {
+      if (!jump) return;
+      jump = null;
+      anchor.classList.remove('yarn-jump');
+      for (const key of ['--yarn-pose', '--yarn-rise', '--yarn-mirror']) {
+        anchor.style.removeProperty(key);
+      }
+    }
+
+    function drawJump(frame, rise = 0) {
+      if (jump.frame !== frame) {
+        jump.frame = frame;
+        const x = -(frame % 4) * PET_SIZE;
+        const y = -Math.floor(frame / 4) * PET_SIZE;
+        anchor.style.setProperty('--yarn-pose', `${x}px ${y}px`);
+      }
+      anchor.style.setProperty('--yarn-rise', (-rise / kittenScale) + 'px');
+      anchor.style.setProperty('--yarn-mirror', String(frame === 7 ? 1 : jump.mirror));
+    }
+
+    // The chase RAF owns preparation, flight and recovery. Only the sprite rises.
+    function advanceJump(now, dt, gap) {
+      const lift = floorY - ballY;
+      const reachable = grip && Math.abs(gap) <= reach + 1 &&
+        lift >= 64 && maxRise >= 24 && lift <= pawReach + maxRise;
+
+      if (!jump) {
+        // A stationary target gets one attempt. Moving it meaningfully rearms play.
+        if (lastLeap && (!grip || lift < 40 ||
+            Math.hypot(ballX - lastLeap.x, ballY - lastLeap.y) >= 48)) lastLeap = null;
+        if (!reachable || lastLeap || now < nextJumpAt) return false;
+        if (walking) stopWalk(false);
+        chaseVelocity = 0;
+        clearGait();
+        anchor.classList.remove('walking', 'facing-left');
+        jump = { elapsed: 0, flight: 0, height: 0, mirror: gap < 0 ? -1 : 1, frame: -1 };
+        anchor.classList.add('yarn-jump');
+      } else {
+        jump.elapsed += dt;
+      }
+
+      const airTime = jump.elapsed - .24;
+      if (!jump.flight) {
+        // Recheck at takeoff. A withdrawn or unreachable ball cancels the crouch.
+        if (!reachable) {
+          clearJump();
+          nextJumpAt = now + 250;
+          return false;
+        }
+        if (Math.abs(gap) > 3) jump.mirror = gap < 0 ? -1 : 1;
+        if (airTime < 0) {
+          drawJump(jump.elapsed < .1 ? 0 : 1);
+          return true;
+        }
+        // Commit to a fixed trajectory even if the pointer moves or releases.
+        jump.height = Math.min(maxRise, Math.max(lift * .45, lift - pawReach));
+        jump.flight = 2 * Math.sqrt(2 * jump.height / 2200);
+        lastLeap = { x: ballX, y: ballY };
+      }
+
+      const p = airTime / jump.flight;
+      if (p < 1) {
+        const rise = 4 * jump.height * p * (1 - p);
+        const frame = p < .18 ? 2 : p < .42 ? 3 : p < .62 ? 4 : 5;
+        drawJump(frame, rise);
+        return true;
+      }
+      const grounded = airTime - jump.flight;
+      if (grounded < .22) {
+        drawJump(grounded < .13 ? 6 : 7);
+        return true;
+      }
+      clearJump();
+      nextJumpAt = now + 1100;
+      return false;
     }
 
     function settleYarn() {
@@ -531,12 +628,32 @@
       const dt = Math.max(0, Math.min(40, now - previousTime)) / 1000;
       previousTime = now;
       if (grip) toyUntil = Date.now() + 22000;
+      if (!grip && ballY < floorY) {
+        // Integrate gravity in screen pixels, independently of the kitten's jump.
+        const gravity = 1800;
+        ballY = Math.min(floorY, ballY + fallSpeed * dt + .5 * gravity * dt * dt);
+        fallSpeed = ballY === floorY ? 0 : fallSpeed + gravity * dt;
+        ball.style.top = ballY + 'px';
+      }
       const gap = ballX + ballSize / 2 - (catX + PET_SIZE / 2);
+      if (advanceJump(now, dt, gap)) {
+        clearYarnLook();
+        chaseFrame = requestAnimationFrame(chaseYarn);
+        return;
+      }
+      if (grip && floorY - ballY >= 40 && Math.abs(gap) <= reach + 1) {
+        anchor.classList.add('yarn-look-up');
+        anchor.style.setProperty('--yarn-look-mirror', gap < 0 ? '-1' : '1');
+      } else clearYarnLook();
       const target = clampToyX(catX + Math.sign(gap) * Math.max(0, Math.abs(gap) - reach), PET_SIZE);
       const remaining = target - catX;
 
       if (Math.abs(remaining) > .01) {
-        const step = Math.sign(remaining) * Math.min(Math.abs(remaining), chaseSpeed * dt);
+        const direction = Math.sign(remaining);
+        if (!walking || chaseVelocity * direction < 0) chaseVelocity = 0;
+        const brakingSpeed = Math.sqrt(2 * acceleration * Math.abs(remaining));
+        chaseVelocity = direction * Math.min(chaseSpeed, brakingSpeed, Math.abs(chaseVelocity) + acceleration * dt);
+        const step = direction * Math.min(Math.abs(remaining), Math.abs(chaseVelocity) * dt);
         if (step !== 0) {
           walking = true;
           walkUntil = toyUntil;
@@ -551,7 +668,8 @@
       } else {
         if (walking) stopWalk(false);
         if (!grip) {
-          settleYarn();
+          if (ballY === floorY) settleYarn();
+          else chaseFrame = requestAnimationFrame(chaseYarn);
           return;
         }
       }
@@ -573,7 +691,14 @@
       const liveX = parseFloat(rendered.left);
       const rotation = rendered.transform === 'none' ? '' : rendered.transform;
       if (Number.isFinite(liveX)) ballX = clampToyX(liveX, ballSize);
-      grip = { id: e.pointerId, offset: e.clientX - ballX, startX: ballX, rotation };
+      grip = {
+        id: e.pointerId, offset: e.clientX - ballX,
+        offsetY: Number.isFinite(e.clientY) ? e.clientY - ballY : ballSize / 2,
+        startX: ballX, rotation
+      };
+      fallSpeed = 0;
+      chaseVelocity = 0;
+      if (!jump) lastLeap = null;
 
       // Take over this same ball. Keep its registered cleanup for every
       // existing interruption path, but retire the autonomous sequence.
@@ -1752,6 +1877,8 @@
     // Decode first: a missing atlas should report a clear error instead of an invisible pet.
     const spriteUrl = chrome.runtime.getURL('pet-sprites-hd.png');
     const atlas = new Image(); atlas.src = spriteUrl; await atlas.decode();
+    const playAtlasUrl = chrome.runtime.getURL('pet-play-hd.png');
+    if (!globalThis.harness) { const playAtlas = new Image(); playAtlas.src = playAtlasUrl; await playAtlas.decode(); }
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);
     anchor = el('div', 'anchor'); kitten = el('button', 'kitten'); kitten.type = 'button'; kitten.setAttribute('aria-expanded', 'false');
@@ -1760,6 +1887,7 @@
     const sleepZ = el('span', 'sprite-z', 'z Z'); sleepZ.setAttribute('aria-hidden', 'true');
     const gesture = el('span', 'gesture'); gesture.append(sprite);
     gesture.style.setProperty('--pet-atlas', sprite.style.backgroundImage);
+    gesture.style.setProperty('--play-atlas', 'url("' + playAtlasUrl + '")');
 
     // Sleep pose overlay elements (always present, shown/hidden via CSS)
     const sleepPawOverlay = el('div', 'sleep-paw-overlay');
