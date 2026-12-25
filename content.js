@@ -370,6 +370,7 @@
   function clearPose() {
     clearTimeout(poseTimer);
     if (activePose) anchor.classList.remove(activePose);
+    if (activePose === 'batting') anchor.classList.remove('facing-left');
     activePose = null;
   }
   function cancelToy(persist = true) {
@@ -602,11 +603,17 @@
       return false;
     }
 
-    function settleYarn() {
-      if (!ownsYarn() || grip) return;
+    // Row 2 reaches contact at 40% of the 400ms drawn swat.
+    const swatContactMs = 160;
+    function beginBat() {
       activePose = 'batting';
       anchor.classList.toggle('facing-left', ballX + ballSize / 2 < catX + PET_SIZE / 2);
       anchor.classList.add('batting');
+    }
+
+    function settleYarn() {
+      if (!ownsYarn() || grip) return;
+      beginBat();
       t(() => {
         if (!ownsYarn() || grip) return;
         clearPose();
@@ -830,11 +837,10 @@
         if (!toyCleanup) return;
 
         // Phase 2: first bat / pounce
-        activePose = 'batting';
-        anchor.classList.add('batting');
+        beginBat();
         const rollDir1 = ballX >= catX + 96 ? 1 : -1;
         const roll1 = 110 + Math.random() * 70;
-        t(() => rollBall(rollDir1 * roll1, 500), 80);
+        t(() => rollBall(rollDir1 * roll1, 500), swatContactMs);
 
         t(() => {
           if (!toyCleanup) return;
@@ -856,11 +862,10 @@
               if (!toyCleanup) return;
 
               // Phase 4: second bat
-              activePose = 'batting';
-              anchor.classList.add('batting');
+              beginBat();
               const rollDir2 = Math.random() < 0.4 ? -(ballX >= catX + 96 ? 1 : -1) : (ballX >= catX + 96 ? 1 : -1);
               const roll2 = 90 + Math.random() * 60;
-              t(() => rollBall(rollDir2 * roll2, 450), 80);
+              t(() => rollBall(rollDir2 * roll2, 450), swatContactMs);
 
               t(() => {
                 if (!toyCleanup) return;
@@ -880,9 +885,9 @@
                     const dur3 = Math.round((dist3 / 65) * 750);
                     walkCatTo(targetCatX3, dur3, () => {
                       if (!toyCleanup) return;
-                      activePose = 'batting'; anchor.classList.add('batting');
+                      beginBat();
                       const rollDir3 = Math.random() < 0.5 ? -1 : 1;
-                      t(() => rollBall(rollDir3 * (60 + Math.random() * 40), 400), 80);
+                      t(() => rollBall(rollDir3 * (60 + Math.random() * 40), 400), swatContactMs);
                       t(() => { if (toyCleanup) clearPose(); }, 600);
                     });
                   }, 500);
@@ -911,6 +916,13 @@
     }, 550 + Math.random() * 150);
   }
 
+  // Direction belongs to the pose so clearPose also removes its mirror.
+  function reachForToy(centerX) {
+    clearPose();
+    activePose = centerX < PET_SIZE / 2 ? 'reach-left' : 'reach-right';
+    anchor.classList.add(activePose);
+  }
+
   function playButterfly() {
     if (!canIdle() || motion.matches) return;
     const ay = parseFloat(anchor.style.top);
@@ -928,7 +940,7 @@
     function t(fn, ms) { const id = setTimeout(fn, ms); timers.push(id); return id; }
 
     // Kitten head-tilt look
-    const lookCls = startRelX < 96 ? 'look-left' : 'look';
+    const lookCls = startRelX + 14 < PET_SIZE / 2 ? 'look-left' : 'look';
     activePose = lookCls; anchor.classList.add(lookCls);
 
     // Butterfly flutters in a wandering path using CSS animation key driven by JS
@@ -952,19 +964,32 @@
     t(flutter, 800 + Math.random() * 200);
     t(flutter, 1600 + Math.random() * 300);
 
-    // Kitten reaches paw
+    // Follow the butterfly's rendered center, including a crossing mid-flutter.
+    function butterflyCenter() {
+      const x = globalThis.harness ? curX : parseFloat(getComputedStyle(bf).left);
+      return (Number.isFinite(x) ? x : curX) + 14;
+    }
+    bf.addEventListener('transitionend', e => {
+      if (done || e.propertyName !== 'left' || !toyCleanup ||
+          (activePose !== 'reach-left' && activePose !== 'reach-right')) return;
+      const next = butterflyCenter() < PET_SIZE / 2 ? 'reach-left' : 'reach-right';
+      if (next !== activePose) {
+        anchor.classList.remove(activePose);
+        activePose = next;
+        anchor.classList.add(activePose);
+      }
+    });
     const reachTime = 1200 + Math.random() * 400;
     t(() => {
       if (!toyCleanup) return;
-      clearPose();
-      activePose = 'twitch'; anchor.classList.add('twitch');
+      reachForToy(butterflyCenter());
     }, reachTime);
 
     // Butterfly flies away and fades
     t(() => {
       if (!toyCleanup) return;
       clearPose();
-      const lookAway = curX < 96 ? 'look-left' : 'look';
+      const lookAway = butterflyCenter() < PET_SIZE / 2 ? 'look-left' : 'look';
       activePose = lookAway; anchor.classList.add(lookAway);
       const flyX = curX + (Math.random() < 0.5 ? -80 : 80);
       const flyY = curY - 60;
@@ -1003,14 +1028,13 @@
     const timers = [];
     function t(fn, ms) { const id = setTimeout(fn, ms); timers.push(id); return id; }
 
-    // Kitten looks at heart
-    activePose = 'look'; anchor.classList.add('look');
+    // Kitten looks toward the heart, then lifts a paw before the burst.
+    activePose = relX + 10 < PET_SIZE / 2 ? 'look-left' : 'look';
+    anchor.classList.add(activePose);
 
-    // Kitten reaches paw
     t(() => {
       if (!toyCleanup) return;
-      clearPose();
-      activePose = 'twitch'; anchor.classList.add('twitch');
+      reachForToy(relX + 10);
     }, 900 + Math.random() * 200);
 
     // Heart bursts into sparkles
@@ -1883,6 +1907,8 @@
     if (!globalThis.harness) { const playAtlas = new Image(); playAtlas.src = playAtlasUrl; await playAtlas.decode(); }
     const eatAtlasUrl = chrome.runtime.getURL('pet-eat-hd.png');
     if (!globalThis.harness) { const eatAtlas = new Image(); eatAtlas.src = eatAtlasUrl; await eatAtlas.decode(); }
+    const gestureAtlasUrl = chrome.runtime.getURL('pet-gestures-hd.png');
+    if (!globalThis.harness) { const gestureAtlas = new Image(); gestureAtlas.src = gestureAtlasUrl; await gestureAtlas.decode(); }
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);
     anchor = el('div', 'anchor'); kitten = el('button', 'kitten'); kitten.type = 'button'; kitten.setAttribute('aria-expanded', 'false');
@@ -1893,6 +1919,7 @@
     gesture.style.setProperty('--pet-atlas', sprite.style.backgroundImage);
     gesture.style.setProperty('--play-atlas', 'url("' + playAtlasUrl + '")');
     gesture.style.setProperty('--eat-atlas', 'url("' + eatAtlasUrl + '")');
+    gesture.style.setProperty('--gesture-atlas', 'url("' + gestureAtlasUrl + '")');
 
     // Sleep pose overlay elements (always present, shown/hidden via CSS)
     const sleepPawOverlay = el('div', 'sleep-paw-overlay');

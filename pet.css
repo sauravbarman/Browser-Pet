@@ -54,7 +54,27 @@
 .walking.facing-left .sprite{transform:scaleX(-1)}
 .walking.gait-sync .sprite{animation:none;background-position:var(--gait-x,0px) var(--gait-y,-384px);transform:scaleX(var(--gait-mirror,1))}
 .sleeping .sprite{background-position-y:-576px;animation:sprite-frames 2.8s steps(4) infinite}
-.petting .sprite{background-position-y:-768px;animation:sprite-frames .9s steps(4) infinite}
+/* Gesture atlas: 4 x 4 drawn poses, 192 logical pixels per cell. */
+.anchor.petting .sprite,
+.anchor.batting .sprite,
+.anchor.reach-left .sprite,
+.anchor.reach-right .sprite{
+  background-image:var(--gesture-atlas)!important;
+  background-size:768px 768px;
+  background-repeat:no-repeat;
+  background-position:0 0;
+  transform:none;
+  transition:none;
+}
+.anchor.petting .gesture,
+.anchor.batting .gesture,
+.anchor.reach-left .gesture,
+.anchor.reach-right .gesture{
+  animation:none;
+  transform:none;
+  transition:none;
+}
+.anchor.petting .sprite{background-position:-576px 0;animation:hd-pet-nuzzle 3.2s step-end 1 both}
 /* Eating atlas: 4 x 2 drawn poses, including the floor-aligned bowl. */
 .anchor.feeding .sprite{
   background-image:var(--eat-atlas)!important;
@@ -83,7 +103,7 @@
 @keyframes sprite-frames{from{background-position-x:0}to{background-position-x:-768px}}
 @keyframes sprite-idle{0%,100%{background-position:0 0}18%{background-position:-192px 0}36%{background-position:-384px 0}54%{background-position:-576px 0}76%{background-position:0 -192px}79%{background-position:-192px -192px}81%{background-position:-384px -192px}83%{background-position:-576px -192px}85%{background-position:0 0}}
 
-@media(prefers-reduced-motion:reduce){.sprite{animation:none!important;background-position:0 0}.sleeping .sprite{background-position:0 -576px}.petting .sprite{background-position:0 -768px}.anchor.feeding .sprite{animation:none!important;background-position:-384px 0}.sprite-z{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.sprite{animation:none!important;background-position:0 0}.sleeping .sprite{background-position:0 -576px}.anchor.petting .sprite{animation:none!important;background-position:-576px 0}.anchor.feeding .sprite{animation:none!important;background-position:-384px 0}.sprite-z{animation:none!important}}
 .gesture{display:block;position:relative;width:192px;height:192px;transform-origin:50% 95%;pointer-events:none}
 .look .gesture{transform:translateX(2px) rotate(2deg)}
 .look-left .gesture{transform:translateX(-2px) rotate(-2deg)}
@@ -127,9 +147,9 @@
 .yawning .gesture::after { content:none; }
 .waking .gesture { animation:none; }
 .waking .sprite { animation: hd-stretch 1.25s step-end; }
-.pet-nuzzle .gesture { animation: pet-nuzzle .85s ease-in-out; }
-.pet-hop .gesture { animation: pet-hop .65s ease-in-out; }
-.pet-flutter .gesture { animation: pet-flutter .8s ease-in-out; }
+.anchor.petting.pet-nuzzle .sprite { animation-name:hd-pet-nuzzle; }
+.anchor.petting.pet-hop .sprite { animation-name:hd-pet-hop; }
+.anchor.petting.pet-flutter .sprite { animation-name:hd-pet-flutter; }
 
 @keyframes curious-tilt {
   35%, 65% { transform: rotate(var(--tilt)); }
@@ -166,17 +186,30 @@
   0%,100% { background-position:0 0; }
   22%,72% { background-position:-384px -1728px; }
 }
-@keyframes pet-nuzzle {
-  30% { transform: rotate(-3deg); }
-  70% { transform: rotate(3deg); }
+/* Seated cheek rubs, with a contented pause between sides. */
+@keyframes hd-pet-nuzzle {
+  0%, 37%, 71% { background-position:0 0; }
+  8%, 53% { background-position:-192px 0; }
+  23%, 63% { background-position:-384px 0; }
+  43%, 79%, 100% { background-position:-576px 0; }
 }
-@keyframes pet-hop {
-  30% { transform: translateY(-4px); }
-  65% { transform: scale(1.025, .975); }
+/* Excited smile, paws up, soft landing, then a second happy lift. */
+@keyframes hd-pet-hop {
+  0%, 43% { background-position:0 -192px; }
+  10%, 54% { background-position:-192px -192px; }
+  23%, 67% { background-position:-384px -192px; }
+  34%, 78% { background-position:-576px -192px; }
+  89%, 100% { background-position:-576px 0; }
 }
-@keyframes pet-flutter {
-  35%, 70% { transform: scale(1.035, .985); }
-  52% { transform: scale(.99, 1.015); }
+/* A quick pair of paw waves framed by opposite cheek nuzzles. */
+@keyframes hd-pet-flutter {
+  0% { background-position:-384px 0; }
+  12%, 38% { background-position:0 -192px; }
+  21%, 46% { background-position:-192px -192px; }
+  30%, 56% { background-position:-384px -192px; }
+  67% { background-position:-192px 0; }
+  79% { background-position:-384px 0; }
+  90%, 100% { background-position:-576px 0; }
 }
 
 /* ── Toy interactions ─────────────────────────────────────────────── */
@@ -212,11 +245,32 @@
 }
 @keyframes toy-yarn-wobble{0%,100%{transform:rotate(0deg)}50%{transform:rotate(8deg)}}
 
-/* Cat batting / pouncing gesture when swatting yarn ball */
-.batting .gesture{animation:sprite-bat .42s cubic-bezier(0.34, 1.56, 0.64, 1)}
-@keyframes sprite-bat{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-6px) translateX(6px) rotate(4deg) scale(1.05, 0.95)}70%{transform:translateY(2px) translateX(8px) rotate(-3deg)}100%{transform:translateY(0) translateX(0) rotate(0)}}
-.facing-left.batting .gesture{animation:sprite-bat-left .42s cubic-bezier(0.34, 1.56, 0.64, 1)}
-@keyframes sprite-bat-left{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-6px) translateX(-6px) rotate(-4deg) scale(1.05, 0.95)}70%{transform:translateY(2px) translateX(-8px) rotate(3deg)}100%{transform:translateY(0) translateX(0) rotate(0)}}
+/* Row 2: stalk, extend, contact at 160ms, recover to alert. */
+.anchor.batting .sprite{
+  background-position:0 -384px;
+  animation:hd-paw-bat 400ms step-end 1 both;
+}
+.anchor.batting.facing-left .sprite,
+.anchor.reach-left .sprite{transform:scaleX(-1)}
+@keyframes hd-paw-bat{
+  0% {background-position:0 -384px}
+  20% {background-position:-192px -384px}
+  40% {background-position:-384px -384px}
+  70%,100% {background-position:-576px -384px}
+}
+
+/* Row 3: look up, lift, reach through the heart burst, lower the paw. */
+.anchor.reach-left .sprite,
+.anchor.reach-right .sprite{
+  background-position:0 -576px;
+  animation:hd-toy-reach 1s step-end 1 both;
+}
+@keyframes hd-toy-reach{
+  0% {background-position:0 -576px}
+  16% {background-position:-192px -576px}
+  35% {background-position:-384px -576px}
+  82%,100% {background-position:-576px -576px}
+}
 
 /* Butterfly: two pastel wings using CSS clip-path shapes */
 .toy-butterfly{width:28px;height:20px;position:absolute;animation:toy-bf-flap 0.35s ease-in-out infinite alternate}

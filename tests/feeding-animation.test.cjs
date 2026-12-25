@@ -29,7 +29,7 @@ test('Real eating uses eight distinct bowl/bite/chew poses, not happy art, and k
  const frames=await chrome.evaluate(page,'window.eatSteps');assert.equal(new Set(frames.map(e=>e.pos)).size,8);assert.ok(frames.every(e=>e.img.includes('pet-eat-hd.png')));
  await waitFor(async()=>await saved()===78,'Feed adds eight happiness');
  await action('Pet');const happy=await waitFor(async()=>{const s=await state();return s.petting&&s;},'Pet feedback');
- assert.match(happy.image,/pet-sprites-hd\.png/);assert.notEqual(happy.image,start.image);await capture();
+ assert.match(happy.image,/pet-gestures-hd\.png/);assert.notEqual(happy.image,start.image);await capture();
  await waitFor(async()=>await saved()===83,'Pet adds five happiness');
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  await action('Feed');const reduced=await waitFor(async()=>{const s=await state();return s.feeding&&s;},'Feed under reduced motion');

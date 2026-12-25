@@ -58,7 +58,7 @@ function bootstrap() {
   }
   window.chrome = {
     runtime: {
-      getURL: file => file === 'pet-eat-hd.png' ? parent.assets.eat : file === 'pet-sprites-hd.png' ? parent.assets.png : file,
+      getURL: file => file === 'pet-gestures-hd.png' ? parent.assets.gestures : file === 'pet-eat-hd.png' ? parent.assets.eat : file === 'pet-sprites-hd.png' ? parent.assets.png : file,
       onMessage: { addListener() {} }
     },
     storage: {
@@ -150,7 +150,7 @@ async function scenarios(reducedOnly) {
     await scenario('reduced-motion static sitting, petting, feeding and sleeping frames', async p => {
       check(p.style('.sprite').animationName === 'none', 'Idle animation enabled');
       p.h.tick(50000); check(!p.anchor.classList.contains('walking'), 'Reduced motion started walk');
-      p.action('Pet'); check(p.style('.sprite').backgroundPositionY === '-768px', 'Wrong happy static row');
+      p.action('Pet'); check(p.style('.sprite').backgroundPositionX === '-576px' && p.style('.sprite').backgroundPositionY === '0px', 'Wrong happy static smile');
     check(p.style('.gesture').animationName === 'none', 'Wrapper still animated');
     check(p.style('.particle').opacity === '1', 'Pet feedback invisible');
     p.action('Feed');
@@ -304,7 +304,7 @@ for (const reduced of [false, true]) {
   test(`Chromium regressions${reduced ? ' with reduced motion' : ''}`, { skip: !browser }, () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lovebug-animation-'));
     const assets = { content: read('content.js'), css: read('pet.css'), messages: read('messages.js'),
-      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64'), eat: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-eat-hd.png')).toString('base64') };
+      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64'), eat: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-eat-hd.png')).toString('base64'), gestures: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-gestures-hd.png')).toString('base64') };
     const html = '<!doctype html><meta charset="utf-8"><pre id="results">RUNNING</pre><script>' +
       'window.assets=' + JSON.stringify(assets) + ';window.bootstrapText=' + JSON.stringify(bootstrap.toString()) + ';' +
       '(' + scenarios.toString() + ')(' + reduced + ').then(results=>{document.getElementById("results").textContent=JSON.stringify({ok:true,results})}).catch(error=>{document.getElementById("results").textContent=JSON.stringify({ok:false,error:error.stack})});</script>';
@@ -313,7 +313,7 @@ for (const reduced of [false, true]) {
       '--user-data-dir=' + path.join(temp, 'profile'), '--virtual-time-budget=15000',
       reduced ? '--force-prefers-reduced-motion' : '--force-prefers-no-reduced-motion',
       '--dump-dom', new URL('file:///' + file.replaceAll('\\', '/')).href
-    ], { encoding: 'utf8', timeout: 45000, maxBuffer: 18000000 });
+    ], { encoding: 'utf8', timeout: 45000, maxBuffer: 26000000 });
     assert.ifError(run.error);
     assert.equal(run.status, 0, run.stderr?.slice(-1000));
     const result = run.stdout.match(/<pre id="results">([\s\S]*?)<\/pre>/)?.[1];

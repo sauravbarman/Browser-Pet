@@ -267,11 +267,12 @@ test('Unpacked Chrome animates curiosity, varied petting and a wake-up stretch w
   }.toString());
   assert.match(await spritePose(), /^hd-look-(left|right)$/);
   const firstPet = await quickPet();
-  const firstGesture = await pose();
+  const firstGesture = await spritePose();
   const secondPet = await quickPet();
   assert.ok(firstPet && secondPet);
   assert.notEqual(secondPet, firstPet, 'Consecutive quick pets use different feedback');
-  assert.notEqual(await pose(), firstGesture, 'Consecutive quick pets use different gestures');
+  assert.match(firstGesture, /^hd-pet-/);
+  assert.notEqual(await spritePose(), firstGesture, 'Consecutive quick pets use different drawn gestures');
 
   await care(chrome, page, 'Sleep');
   await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'manual sleep');
