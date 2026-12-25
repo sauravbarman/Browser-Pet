@@ -37,7 +37,8 @@
         "pet.css",
         "pet-sprites.png",
         "pet-sprites-hd.png",
-        "pet-play-hd.png"
+        "pet-play-hd.png",
+        "pet-eat-hd.png"
       ],
       "matches": [
         "http://*/*",

@@ -15,16 +15,16 @@
 .blink .eye{animation:none;transform:scaleY(.08)}
 .sleeping .head{animation:head-breathe 4s ease-in-out infinite}
 .sleeping .ear{animation:none}
-.petting .eyes,.feeding .eyes{display:none}
-.petting .closed-eyes,.feeding .closed-eyes{display:block}
+.petting .eyes{display:none}
+.petting .closed-eyes{display:block}
 .petting .head{animation:nuzzle .65s ease-in-out infinite alternate}
 .petting .tail{animation:swish .55s ease-in-out infinite}
 .petting .left-paw{transform-box:fill-box;transform-origin:center;animation:step .4s ease-in-out infinite alternate}
-.feeding .head{animation:munch .38s ease-in-out infinite}
-.feeding .body{animation:breathe 1.4s ease-in-out infinite}
+
+
 .waking .head{animation:nuzzle .5s ease-in-out 3 alternate}
-.food{display:none;position:absolute;left:39px;bottom:4px;width:46px;height:15px;border-radius:4px 4px 18px 18px;border:2px solid #d995b9;background:#f3bdd5;color:#906443;font-size:13px;line-height:8px;box-shadow:0 2px 2px #77557720;pointer-events:none}
-.feeding .food{display:block;animation:food-nibble .5s ease-in-out infinite alternate}
+
+
 .reaction{top:30px;left:24px;width:80px;height:60px;z-index:3;font-size:26px;animation:none}
 .particle{position:absolute;left:0;top:0;animation:heart-rise 1.5s ease-out infinite;opacity:0;text-shadow:0 1px 3px white}
 .particle:nth-child(2){left:27px;animation-delay:.3s;font-size:21px}
@@ -37,8 +37,8 @@
 @keyframes blink-auto{0%,40%,44%,72%,76%,100%{transform:scaleY(1)}42%,74%{transform:scaleY(.06)}}
 @keyframes ear-idle{0%,82%,94%,100%{transform:rotate(0)}86%,91%{transform:rotate(-13deg)}}
 @keyframes nuzzle{from{transform:rotate(-7deg) translateY(-2px)}to{transform:rotate(7deg) translateY(-5px)}}
-@keyframes munch{0%,100%{transform:translateY(1px) rotate(-2deg)}50%{transform:translateY(6px) rotate(2deg)}}
-@keyframes food-nibble{to{transform:translateY(-2px) scaleX(.94)}}
+
+
 @keyframes heart-rise{0%{opacity:0;transform:translateY(12px) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-43px) scale(1.15)}}
 @keyframes dream{50%{opacity:.35;transform:translateY(-5px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.particle{opacity:1}.particle:nth-child(2){top:12px}.particle:nth-child(3){top:3px}}
@@ -55,16 +55,35 @@
 .walking.gait-sync .sprite{animation:none;background-position:var(--gait-x,0px) var(--gait-y,-384px);transform:scaleX(var(--gait-mirror,1))}
 .sleeping .sprite{background-position-y:-576px;animation:sprite-frames 2.8s steps(4) infinite}
 .petting .sprite{background-position-y:-768px;animation:sprite-frames .9s steps(4) infinite}
-.feeding .sprite{background-position-y:-768px;animation:sprite-frames .8s steps(4) infinite}
+/* Eating atlas: 4 x 2 drawn poses, including the floor-aligned bowl. */
+.anchor.feeding .sprite{
+  background-image:var(--eat-atlas)!important;
+  background-size:768px 384px;
+  background-position:0 0;
+  background-repeat:no-repeat;
+  transform:none;
+  transition:none;
+  animation:hd-eat 3.2s step-end 1 both;
+}
+@keyframes hd-eat{
+  0%       {background-position:0 0}             /* sniff */
+  12%      {background-position:-192px 0}        /* lower head */
+  21%      {background-position:-384px 0}        /* first bite */
+  34%      {background-position:-576px 0}        /* chew */
+  48%      {background-position:0 -192px}        /* second bite */
+  61%      {background-position:-192px -192px}   /* chew */
+  76%      {background-position:-384px -192px}   /* lick lips */
+  88%,100% {background-position:-576px -192px}   /* settle */
+}
 .waking .sprite{animation:sprite-idle 5.4s step-end infinite}
 .sprite-z{display:none;position:absolute;right:7px;top:60px;color:#a787b7;font:bold 22px ui-rounded,sans-serif;pointer-events:none}
 .sleeping .sprite-z{display:block;animation:float 2s ease-in-out infinite}
-.food{left:73px;bottom:0}
+
 .reaction{left:50px;top:50px}
 @keyframes sprite-frames{from{background-position-x:0}to{background-position-x:-768px}}
 @keyframes sprite-idle{0%,100%{background-position:0 0}18%{background-position:-192px 0}36%{background-position:-384px 0}54%{background-position:-576px 0}76%{background-position:0 -192px}79%{background-position:-192px -192px}81%{background-position:-384px -192px}83%{background-position:-576px -192px}85%{background-position:0 0}}
-@keyframes sprite-munch{50%{transform:translateY(4px) rotate(2deg)}}
-@media(prefers-reduced-motion:reduce){.sprite{animation:none!important;background-position:0 0}.sleeping .sprite{background-position:0 -576px}.petting .sprite,.feeding .sprite{background-position:0 -768px}.sprite-z{animation:none!important}}
+
+@media(prefers-reduced-motion:reduce){.sprite{animation:none!important;background-position:0 0}.sleeping .sprite{background-position:0 -576px}.petting .sprite{background-position:0 -768px}.anchor.feeding .sprite{animation:none!important;background-position:-384px 0}.sprite-z{animation:none!important}}
 .gesture{display:block;position:relative;width:192px;height:192px;transform-origin:50% 95%;pointer-events:none}
 .look .gesture{transform:translateX(2px) rotate(2deg)}
 .look-left .gesture{transform:translateX(-2px) rotate(-2deg)}
@@ -72,7 +91,7 @@
 .stretch .gesture{animation:none}
 .stretch .sprite{animation:hd-stretch 1.8s step-end}
 .twitch .gesture{animation:sprite-twitch .5s ease-in-out}
-.feeding .gesture{animation:sprite-munch .4s ease-in-out infinite}
+.anchor.feeding .gesture{animation:none;transition:none;transform:none}
 @keyframes sprite-stretch{50%{transform:scale(1.06,.92)}}
 @keyframes sprite-twitch{50%{transform:rotate(-2deg)}}
 .paused .sprite,.paused .gesture,.paused .sprite-z,.paused .particle{animation-play-state:paused!important}

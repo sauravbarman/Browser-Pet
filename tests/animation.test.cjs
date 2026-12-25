@@ -58,7 +58,7 @@ function bootstrap() {
   }
   window.chrome = {
     runtime: {
-      getURL: file => file === 'pet-sprites-hd.png' ? parent.assets.png : file,
+      getURL: file => file === 'pet-eat-hd.png' ? parent.assets.eat : file === 'pet-sprites-hd.png' ? parent.assets.png : file,
       onMessage: { addListener() {} }
     },
     storage: {
@@ -150,12 +150,14 @@ async function scenarios(reducedOnly) {
     await scenario('reduced-motion static sitting, petting, feeding and sleeping frames', async p => {
       check(p.style('.sprite').animationName === 'none', 'Idle animation enabled');
       p.h.tick(50000); check(!p.anchor.classList.contains('walking'), 'Reduced motion started walk');
-      for (const name of ['Pet', 'Feed']) {
-        p.action(name); check(p.style('.sprite').backgroundPositionY === '-768px', 'Wrong happy static row');
-        check(p.style('.gesture').animationName === 'none', 'Wrapper still animated');
-        check(p.style('.particle').opacity === '1', 'Feedback invisible');
-      }
-      p.action('Sleep'); check(p.style('.sprite').backgroundPositionY === '-576px', 'Wrong sleeping static row');
+      p.action('Pet'); check(p.style('.sprite').backgroundPositionY === '-768px', 'Wrong happy static row');
+    check(p.style('.gesture').animationName === 'none', 'Wrapper still animated');
+    check(p.style('.particle').opacity === '1', 'Pet feedback invisible');
+    p.action('Feed');
+    check(p.style('.sprite').backgroundPositionX === '-384px' && p.style('.sprite').backgroundPositionY === '0px', 'Wrong static bite frame');
+    check(p.style('.sprite').backgroundSize === '768px 384px', 'Feed did not switch to the separate eating atlas');
+    check(p.style('.sprite').animationName === 'none' && p.style('.gesture').animationName === 'none', 'Reduced motion was not respected');
+    p.action('Sleep'); check(p.style('.sprite').backgroundPositionY === '-576px', 'Wrong sleeping static row');
       check(p.style('.sprite-z').display === 'block', 'Missing sleep Z');
       p.action('Wake up'); check(p.style('.sprite').backgroundPositionY === '0px', 'Wake did not restore sitting');
     });
@@ -302,7 +304,7 @@ for (const reduced of [false, true]) {
   test(`Chromium regressions${reduced ? ' with reduced motion' : ''}`, { skip: !browser }, () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lovebug-animation-'));
     const assets = { content: read('content.js'), css: read('pet.css'), messages: read('messages.js'),
-      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64') };
+      png: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-sprites-hd.png')).toString('base64'), eat: 'data:image/png;base64,' + fs.readFileSync(path.join(project, 'pet-eat-hd.png')).toString('base64') };
     const html = '<!doctype html><meta charset="utf-8"><pre id="results">RUNNING</pre><script>' +
       'window.assets=' + JSON.stringify(assets) + ';window.bootstrapText=' + JSON.stringify(bootstrap.toString()) + ';' +
       '(' + scenarios.toString() + ')(' + reduced + ').then(results=>{document.getElementById("results").textContent=JSON.stringify({ok:true,results})}).catch(error=>{document.getElementById("results").textContent=JSON.stringify({ok:false,error:error.stack})});</script>';

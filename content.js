@@ -334,9 +334,11 @@
   function react(kind) {
     stopWalk(); clearPose(); cancelPeekaboo(true);
     endReaction();
+    // Flush the removed feeding class so consecutive feeds restart at the sniff.
+    if (kind === 'feeding' && !globalThis.harness) void anchor.offsetWidth;
     reactionKind = kind;
     anchor.classList.add(kind);
-    let symbols = kind === 'feeding' ? ['●', '♥', '♥'] : ['✧', '✦', '✧'];
+    let symbols = kind === 'feeding' ? [] : ['✧', '✦', '✧'];
     if (kind === 'petting') {
       const choices = petReactions.length - 1;
       lastPetReaction = (lastPetReaction + 1 + Math.floor(Math.random() * choices)) % petReactions.length;
@@ -1879,6 +1881,8 @@
     const atlas = new Image(); atlas.src = spriteUrl; await atlas.decode();
     const playAtlasUrl = chrome.runtime.getURL('pet-play-hd.png');
     if (!globalThis.harness) { const playAtlas = new Image(); playAtlas.src = playAtlasUrl; await playAtlas.decode(); }
+    const eatAtlasUrl = chrome.runtime.getURL('pet-eat-hd.png');
+    if (!globalThis.harness) { const eatAtlas = new Image(); eatAtlas.src = eatAtlasUrl; await eatAtlas.decode(); }
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);
     anchor = el('div', 'anchor'); kitten = el('button', 'kitten'); kitten.type = 'button'; kitten.setAttribute('aria-expanded', 'false');
@@ -1888,6 +1892,7 @@
     const gesture = el('span', 'gesture'); gesture.append(sprite);
     gesture.style.setProperty('--pet-atlas', sprite.style.backgroundImage);
     gesture.style.setProperty('--play-atlas', 'url("' + playAtlasUrl + '")');
+    gesture.style.setProperty('--eat-atlas', 'url("' + eatAtlasUrl + '")');
 
     // Sleep pose overlay elements (always present, shown/hidden via CSS)
     const sleepPawOverlay = el('div', 'sleep-paw-overlay');
@@ -1907,6 +1912,7 @@
       'Feed': () => { save({ happiness: Math.min(100, state.happiness + 8), sleeping: false }); react('feeding'); },
       'Play': () => {
         panel.hidden = true; bubble.hidden = true; kitten.setAttribute('aria-expanded', 'false');
+        if (reactionKind === 'feeding') endReaction();
         save({ happiness: Math.min(100, state.happiness + 6), sleeping: false });
         stopWalk(false); clearPose();
         tryStartToy('yarn');
@@ -1924,7 +1930,7 @@
     }
     panel.append(title, status, track, actions, rename); bubble = el('div', 'bubble'); bubble.hidden = true; reaction = el('div', 'reaction');
     reaction.setAttribute('aria-hidden', 'true');
-    const food = el('div', 'food', '● ● ●'); food.setAttribute('aria-hidden', 'true'); kitten.append(food);
+
     anchor.append(kitten, panel, bubble, reaction); root.append(anchor);
     try { state = clean(await chrome.storage.local.get(defaults)); } catch { /* defaults */ }
     if (state.giftFrequency !== defaults.giftFrequency) giftCooldown = getGiftInterval(state.giftFrequency);
