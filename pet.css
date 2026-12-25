@@ -144,6 +144,7 @@
 .curious-right .gesture { --tilt: 3deg; }
  .curious-left .sprite { animation: hd-look-left 1.3s step-end; clip-path:none; }
 .curious-right .sprite { animation: hd-look-right 1.3s step-end; clip-path:none; }
+.anchor.nearby-look .gesture { animation:none; transform:none; transition:none; }
 .curious-left .gesture::before, .curious-right .gesture::before {
   content: none;
   animation: none;
@@ -157,7 +158,20 @@
 .yawning .sprite { animation: hd-yawn 1.65s step-end; }
 .yawning .gesture::after { content:none; }
 .waking .gesture { animation:none; }
-.waking .sprite { animation: hd-stretch 1.25s step-end; }
+.waking .sprite { animation: hd-wake 2.45s step-end 1 both; }
+@keyframes hd-wake {
+  0% { background-position:-384px -192px; }
+  7%, 20% { background-position:-576px -192px; }
+  14% { background-position:0 -192px; }
+  24%, 54% { background-position:0 -1536px; }
+  30%, 48% { background-position:-192px -1536px; }
+  37% { background-position:-384px -1536px; }
+  59% { background-position:-576px -1536px; }
+  63% { background-position:0 -1344px; }
+  67%, 88% { background-position:-192px -1344px; }
+  74% { background-position:-384px -1344px; }
+  94%, 100% { background-position:-576px -1344px; }
+}
 .anchor.petting.pet-nuzzle .sprite { animation-name:hd-pet-nuzzle; }
 .anchor.petting.pet-hop .sprite { animation-name:hd-pet-hop; }
 .anchor.petting.pet-flutter .sprite { animation-name:hd-pet-flutter; }

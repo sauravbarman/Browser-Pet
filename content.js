@@ -39,8 +39,11 @@
   // Visits belong to the foreground tab, not to the shared manual placement.
   let routineStage = 'ready', nextRoamAt = Date.now() + 3500, recentStops = [];
   let roamInProgress = false;
+  let nearbyPointer = null, nearbyExpiryTimer, nearbySampleAt = 0, nearbyLookAt = 0;
+  let napWalk = false, napWalkTried = false;
   const between = ([min, max]) => min + Math.random() * (max - min);
   function resetRoutine(userAction = false) {
+    if (userAction) clearNearbyPointer();
     if (globalThis.harness) return;
     routineStage = 'ready';
     roamInProgress = false;
@@ -432,6 +435,7 @@
   function stopWalk(persist = true) {
     if (!walking) return false;
     walking = false;
+    napWalk = false;
     clearGait();
     // Invalidate and cancel the old callback so it cannot affect a later walk or drag.
     walkGeneration++;
@@ -545,13 +549,51 @@
       curiousDirection = curiousDirection === 'right' ? 'left' : 'right';
     }
   }
+  function clearNearbyPointer() {
+    clearTimeout(nearbyExpiryTimer);
+    nearbyPointer = null;
+    if (anchor?.classList.contains('nearby-look')) clearPose();
+    if (napWalk) stopWalk(false);
+  }
+  function outsideAndNearby(x, y, rect) {
+    const dx = Math.max(0, rect.left - x, x - rect.right);
+    const dy = Math.max(0, rect.top - y, y - rect.bottom);
+    const distance = Math.hypot(dx, dy);
+    return distance > 0 && distance <= 250;
+  }
+  function observeNearbyPointer(e) {
+    if (!e.isTrusted) return;
+    if (napWalk || e.buttons !== 0) { clearNearbyPointer(); return; }
+    if (e.pointerType !== 'mouse' || e.isPrimary === false) return;
+    const now = performance.now();
+    if (now < nearbySampleAt) return;
+    nearbySampleAt = now + 250;
+    if (!document.hasFocus() || document.fullscreenElement || isResting() || state.sleeping || motion.matches ||
+        stroke || chasingYarn || now < menuPendingUntil || typing()) { clearNearbyPointer(); return; }
+    const rect = kitten.getBoundingClientRect();
+    const x = e.clientX, y = e.clientY;
+    if (!outsideAndNearby(x, y, rect)) { clearNearbyPointer(); return; }
+    if (!canIdle()) return;
+    nearbyPointer = { x, y, expires: now + 15000 };
+    clearTimeout(nearbyExpiryTimer);
+    nearbyExpiryTimer = setTimeout(() => { nearbyPointer = null; }, 15000);
+
+    const offset = x - (rect.left + rect.width / 2);
+    const wallNow = Date.now();
+    if (Math.abs(offset) < 12 || now < nearbyLookAt || wallNow >= nextNap ||
+        (idleDue && idleDue - wallNow < 1500) || Math.random() >= .12) return;
+    if (pose(offset < 0 ? 'curious-left' : 'curious-right', 1300)) {
+      anchor.classList.add('nearby-look');
+      nearbyLookAt = now + between([9000, 13000]);
+    }
+  }
   function wakePet() {
     save({ sleeping: false });
     react('waking');
   }
   function clearPose() {
     clearTimeout(poseTimer);
-    if (activePose) anchor.classList.remove(activePose);
+    if (activePose) anchor.classList.remove(activePose, 'nearby-look');
     if (activePose === 'batting') anchor.classList.remove('facing-left');
     activePose = null;
   }
@@ -2107,8 +2149,8 @@
           pose(Math.random() < .55 ? 'tail-swish' : 'yawning', 1650);
           resetRoutine();
         } else if (now >= nextNap) {
-          nextNap = now + between(preset.nap);
-          save({ sleeping: true, wakeAt: now + 12000 + Math.random() * 5000 });
+          const target = nearbyNapTarget();
+          if (!target || !explore(preset, target)) startRoutineNap(now, preset);
         } else if (now >= nextRoamAt) {
           if (!explore(preset)) { idleGesture(); resetRoutine(); }
         } else {
@@ -2120,7 +2162,36 @@
         }
       } else retry = foreground && !state.sleeping && !motion.matches;
     }
-    schedule(retry || roamInProgress);
+    schedule(retry || roamInProgress || napWalk);
+  }
+
+  function startRoutineNap(now, preset) {
+    napWalkTried = false;
+    nextNap = now + between(preset.nap);
+    save({ sleeping: true, wakeAt: now + 12000 + Math.random() * 5000 });
+  }
+
+  function nearbyNapTarget() {
+    const point = nearbyPointer;
+    if (napWalkTried || !point || document.fullscreenElement || stroke || chasingYarn ||
+        performance.now() >= point.expires || performance.now() < menuPendingUntil) return null;
+    const rect = kitten.getBoundingClientRect();
+    if (!outsideAndNearby(point.x, point.y, rect)) return null;
+    const x = parseFloat(anchor.style.left), y = parseFloat(anchor.style.top);
+    const maxX = Math.max(0, innerWidth - PET_SIZE);
+    const centerX = rect.left + rect.width / 2, centerY = rect.top + rect.height / 2;
+    const direction = Math.sign(point.x - centerX);
+    if (!direction) return null;
+    const initialDistance = Math.hypot(centerX - point.x, centerY - point.y);
+    // Move toward companionship but leave a safe gap from the actual pointer.
+    for (const step of [115, 95, 75, 60]) {
+      const targetX = Math.max(0, Math.min(maxX, x + direction * step));
+      const distance = Math.abs(targetX - x);
+      const clearance = Math.hypot(centerX + targetX - x - point.x, centerY - point.y);
+      if (distance >= 60 && clearance >= 110 && clearance <= initialDistance - 25)
+        return { x: targetX, y, distance };
+    }
+    return null;
   }
 
   function schedule(retry = false) {
@@ -2162,32 +2233,38 @@
       schedule();
     }, 3500 + Math.random() * 4000);
   }
-  function explore(preset) {
+  function explore(preset, napTarget = null) {
     if (!canIdle() || !document.hasFocus()) return false;
     const x = parseFloat(anchor.style.left), y = parseFloat(anchor.style.top);
-    const maxX = Math.max(0, innerWidth - PET_SIZE), maxY = Math.max(0, innerHeight - PET_SIZE);
-    if (maxX < 36) return false;
-    const desired = Math.min(maxX, between(preset.distance));
-    const clamp = (v, max) => Math.max(0, Math.min(max, v));
-    const candidates = [];
-    // Mostly keep to the current lane; small diagonal visits near the edges.
-    for (const direction of [-1, 1]) {
-      for (const scale of [.75, 1, 1.25]) {
-        const tx = clamp(x + direction * desired * scale, maxX);
-        const ty = maxY > 160 && (tx < maxX * .22 || tx > maxX * .78) && Math.random() < .5
-          ? clamp(y + (Math.random() < .5 ? -1 : 1) * Math.min(65, maxY * .12), maxY) : y;
-        const distance = Math.hypot(tx - x, ty - y);
-        if (Math.abs(tx - x) < Math.min(55, maxX * .25)) continue;
-        const novelty = recentStops.length ? Math.min(...recentStops.map(stop => Math.hypot(tx - stop.x * maxX, ty - stop.y * maxY))) : desired;
-        const edge = tx < maxX * .12 || tx > maxX * .88;
-        candidates.push({ x: tx, y: ty, distance, score: novelty * .8 + Math.random() * desired * .7 + (edge ? 15 : 0) });
+    let target = napTarget;
+    if (napTarget) {
+      napWalk = napWalkTried = true;
+    } else {
+      const maxX = Math.max(0, innerWidth - PET_SIZE), maxY = Math.max(0, innerHeight - PET_SIZE);
+      if (maxX < 36) return false;
+      const desired = Math.min(maxX, between(preset.distance));
+      const clamp = (v, max) => Math.max(0, Math.min(max, v));
+      const candidates = [];
+      // Mostly keep to the current lane; small diagonal visits near the edges.
+      for (const direction of [-1, 1]) {
+        for (const scale of [.75, 1, 1.25]) {
+          const tx = clamp(x + direction * desired * scale, maxX);
+          const ty = maxY > 160 && (tx < maxX * .22 || tx > maxX * .78) && Math.random() < .5
+            ? clamp(y + (Math.random() < .5 ? -1 : 1) * Math.min(65, maxY * .12), maxY) : y;
+          const distance = Math.hypot(tx - x, ty - y);
+          if (Math.abs(tx - x) < Math.min(55, maxX * .25)) continue;
+          const novelty = recentStops.length ? Math.min(...recentStops.map(stop => Math.hypot(tx - stop.x * maxX, ty - stop.y * maxY))) : desired;
+          const edge = tx < maxX * .12 || tx > maxX * .88;
+          candidates.push({ x: tx, y: ty, distance, score: novelty * .8 + Math.random() * desired * .7 + (edge ? 15 : 0) });
+        }
       }
+      target = candidates.sort((a, b) => b.score - a.score)[0];
+      if (!target) return false;
+      recentStops.push({ x: maxX ? x / maxX : 0, y: maxY ? y / maxY : 0 });
+      if (recentStops.length > 4) recentStops.shift();
+      roamInProgress = true;
     }
-    const target = candidates.sort((a, b) => b.score - a.score)[0];
-    if (!target) return false;
-    recentStops.push({ x: maxX ? x / maxX : 0, y: maxY ? y / maxY : 0 });
-    if (recentStops.length > 4) recentStops.shift();
-    walking = roamInProgress = true;
+    walking = true;
     anchor.classList.add('walking');
     anchor.classList.toggle('facing-left', target.x < x);
     const generation = ++walkGeneration;
@@ -2209,7 +2286,8 @@
       else {
         roamInProgress = false;
         stopWalk(false);
-        routineStage = 'investigate';
+        if (napTarget) startRoutineNap(Date.now(), preset);
+        else routineStage = 'investigate';
         schedule();
       }
     }
@@ -2300,6 +2378,11 @@
     try { state = clean(await chrome.storage.local.get(defaults)); } catch { /* defaults */ }
     if (state.giftFrequency !== defaults.giftFrequency) giftCooldown = getGiftInterval(state.giftFrequency);
     document.documentElement.append(host); syncQuiet(); render();
+    addEventListener('pointermove', observeNearbyPointer, { capture: true, passive: true });
+    for (const type of ['pointerdown', 'pointercancel', 'wheel', 'keydown']) {
+      addEventListener(type, clearNearbyPointer, { capture: true, passive: true });
+    }
+    kitten.addEventListener('pointerenter', clearNearbyPointer);
     kitten.addEventListener('pointerenter', curiousLook);
     kitten.addEventListener('pointermove', followStroke);
     for (const type of ['pointerleave', 'pointerdown', 'pointercancel', 'lostpointercapture']) {
@@ -2361,12 +2444,12 @@
       }
     });
     document.addEventListener('keydown', () => { endStroke(); bubble.hidden = true; }, true);
-    document.addEventListener('focusin', () => { endStroke(); syncQuiet(); }, true);
+    document.addEventListener('focusin', () => { clearNearbyPointer(); endStroke(); syncQuiet(); }, true);
     document.addEventListener('focusout', () => queueMicrotask(syncQuiet), true);
     document.addEventListener('fullscreenchange', syncQuiet, true);
     addEventListener('pageshow', syncQuiet);
-    addEventListener('blur', () => { endStroke(); releasePurr(); if (chasingYarn) cancelToy(false); });
-    addEventListener('pagehide', () => { endStroke(); releasePurr(); });
+    addEventListener('blur', () => { clearNearbyPointer(); endStroke(); releasePurr(); if (chasingYarn) cancelToy(false); });
+    addEventListener('pagehide', () => { clearNearbyPointer(); endStroke(); releasePurr(); });
     addEventListener('resize', () => {
       endStroke();
       resetRoutine(true);
@@ -2375,6 +2458,7 @@
       position();
     });
     document.addEventListener('visibilitychange', () => {
+      clearNearbyPointer();
       if (isResting()) {
         pauseActivities();
       } else if (state.sleeping) {

@@ -61,6 +61,10 @@ Lovebug can now explore different locations and settle there. She investigates a
 
 Drag the yarn ball and she follows its direction. Lift it within reach to see her spring upward, then land and catch the released toy. Feeding has dedicated sniff, bite, chew and lip-lick poses, while petting and resting have their own gestures. Four distinct sleeping poses and natural tail movement give her more variety. No extra browser permissions or external network requests are required.
 
+## Unreleased companion review build
+
+The local v1.7.0 candidate adds three more ways to interact with Lovebug. Move your mouse gently back and forth across her head or body (without holding a button) to see directional affection. To hear the optional soft purr, turn on **Purr while petting** in the popup and click the kitten to unlock Web Audio for that tab. A fresh click may be needed after inactivity or a tab switch. The default remains silent. The separate **Feather wand** button starts manual play: drag its handle or lure, lift it within reach, and release it to let her catch it. New personality behaviors include occasional drawn glances toward nearby cursor movement, a sleepy blink/yawn/stretch when waking, and short local walks to settle for naps near recent nearby movement without crowding the pointer. Only a single nearby pointer position is held in tab memory for at most 15 seconds; no cursor history or personal data is stored or transmitted. All release download links above still refer to v1.6.0.
+
 ## Customize
 
 - Edit [messages.js](messages.js) to personalize notes and time-of-day greetings.
