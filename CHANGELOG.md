@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - Local interactive animation candidate
+
+### Added
+* Drag the yarn ball to lead the kitten across the screen; lift the toy and Lovebug will look up, crouch, spring and reach when the target is accessible. Letting go returns the ball to the floor for a catch and settle.
+* Actual sniff, bite, chew and lip-lick feeding poses with a floor-aligned bowl, independent of affectionate feedback.
+* Distinct drawn affection, paw-batting, airborne-toy reaching, four resting poses, and full-frame tail swish art.
+
+### Changed
+* Player-controlled chase follows the live toy direction with bounded acceleration and deceleration. Holding unreachable prey prompts attention rather than repeated impossible jumps.
+* Manual care, Hide/Sleep, Quiet Mode, reduced motion, viewport bounds and tab state remain priorities; interactive play never overwrites the shared manual placement.
+* Original art, local-only storage, and existing permission set are preserved. This is a local review candidate, not published.
+
 ## [1.5.0] - 2026-12-26
 
 ### Changed

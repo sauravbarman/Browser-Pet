@@ -119,8 +119,15 @@
 
 @media(prefers-reduced-motion:reduce){.sprite{animation:none!important;background-position:0 0}.anchor.petting .sprite{animation:none!important;background-position:-576px 0}.anchor.feeding .sprite{animation:none!important;background-position:-384px 0}.sprite-z{animation:none!important}}
 .gesture{display:block;position:relative;width:192px;height:192px;transform-origin:50% 95%;pointer-events:none}
-.look .gesture{transform:translateX(2px) rotate(2deg)}
-.look-left .gesture{transform:translateX(-2px) rotate(-2deg)}
+/* Hold the drawn head turn for the duration of the toy look. */
+.look{--toy-look-x:-384px}
+.look-left{--toy-look-x:-192px}
+:is(.look,.look-left):where(:not(.blink,.curious-left,.curious-right,.walking,.sleeping,
+  .petting,.feeding,.waking,.stretch,.twitch,.grooming,.yawning,.tail-swish,
+  .batting,.reach-left,.reach-right,.yarn-look-up,.yarn-jump,.peeking)) .sprite{
+  animation:none;
+  background-position:var(--toy-look-x) -1728px;
+}
 /* Frame selection stays on .sprite; only its wrapper performs gestures. */
 .stretch .gesture{animation:none}
 .stretch .sprite{animation:hd-stretch 1.8s step-end}
@@ -129,7 +136,6 @@
 @keyframes sprite-stretch{50%{transform:scale(1.06,.92)}}
 @keyframes sprite-twitch{50%{transform:rotate(-2deg)}}
 .paused .sprite,.paused .gesture,.paused .sprite-z,.paused .particle{animation-play-state:paused!important}
-@media(prefers-reduced-motion:reduce){.look .gesture,.look-left .gesture{transform:none}}
 
 .curious-left .gesture { --tilt: -3deg; }
 .curious-right .gesture { --tilt: 3deg; }

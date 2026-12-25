@@ -49,6 +49,7 @@
   let idleGestures = [];
   let quietReason = null;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let syncAtlasPrewarm;
   // Identify our own position notifications so a delayed storage echo cannot
   // rewind a newer drag/walk. Other tabs still receive and apply our position.
   const positionWriter = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -285,7 +286,10 @@
     anchor.classList.toggle('paused', isResting());
     anchor.classList.toggle('sleeping', state.sleeping);
     // Happiness must not permanently close the eyes: blinking needs open eyes.
-    if (state.sleeping || state.hidden) { stopDrag(); endReaction(); }
+    // Entering sleep or hiding cancels an existing drag. An already sleeping
+    // kitten may be held while its deadline or other stored preferences change.
+    if ((state.sleeping && !wasSleeping) || state.hidden) stopDrag();
+    if (state.sleeping || state.hidden) endReaction();
     title.textContent = state.name; status.textContent = `♥ ${state.happiness}/100 · ${state.sleeping ? 'Dreaming of you' : state.happiness >= 90 ? 'Feeling adored' : 'Happy to be here'}`;
     meter.style.width = `${state.happiness}%`;
     kitten.setAttribute('aria-label', `${state.name}, ${state.sleeping ? 'sleeping kitten. Wake and open menu' : 'open kitten menu'}`);
@@ -314,6 +318,7 @@
       anchor.querySelectorAll('.dream-bubble').forEach(el => el.remove());
     }
     scheduleAutoWake();
+    syncAtlasPrewarm?.();
   }
   function say(text) {
     if (isResting() || state.sleeping || typing() || !panel.hidden || dragging || walking || chasingYarn || activePose || reactionKind || peekaboo || currentGift) return false;
@@ -1900,17 +1905,13 @@
     const cssResponse = await fetch(chrome.runtime.getURL('pet.css'));
     if (!cssResponse.ok) throw Error('Cannot load pet.css');
     const css = await cssResponse.text();
-    // Decode first: a missing atlas should report a clear error instead of an invisible pet.
+    // Decode the base atlas before mounting the pet.
     const spriteUrl = chrome.runtime.getURL('pet-sprites-hd.png');
     const atlas = new Image(); atlas.src = spriteUrl; await atlas.decode();
     const playAtlasUrl = chrome.runtime.getURL('pet-play-hd.png');
-    if (!globalThis.harness) { const playAtlas = new Image(); playAtlas.src = playAtlasUrl; await playAtlas.decode(); }
     const eatAtlasUrl = chrome.runtime.getURL('pet-eat-hd.png');
-    if (!globalThis.harness) { const eatAtlas = new Image(); eatAtlas.src = eatAtlasUrl; await eatAtlas.decode(); }
     const gestureAtlasUrl = chrome.runtime.getURL('pet-gestures-hd.png');
-    if (!globalThis.harness) { const gestureAtlas = new Image(); gestureAtlas.src = gestureAtlasUrl; await gestureAtlas.decode(); }
     const restAtlasUrl = chrome.runtime.getURL('pet-rest-hd.png');
-    if (!globalThis.harness) { const restAtlas = new Image(); restAtlas.src = restAtlasUrl; await restAtlas.decode(); }
     host = document.createElement('little-lovebug'); root = host.attachShadow({ mode: 'closed' });
     const style = el('style'); style.textContent = css; root.append(style);
     anchor = el('div', 'anchor'); kitten = el('button', 'kitten'); kitten.type = 'button'; kitten.setAttribute('aria-expanded', 'false');
@@ -2074,6 +2075,46 @@
       respond({ status: startQuickAction(message.action, message.toyKind || 'yarn') });
     });
     if (!globalThis.harness) {
+      const optionalAtlasUrls = [playAtlasUrl, eatAtlasUrl, gestureAtlasUrl, restAtlasUrl];
+      let nextAtlas = 0;
+      let prewarmCallback = null;
+      let warmingAtlas = null;
+      const canPrewarm = () => !isResting() && document.hasFocus();
+      const stopPrewarm = () => {
+        if (prewarmCallback !== null) {
+          cancelIdleCallback(prewarmCallback);
+          prewarmCallback = null;
+        }
+        warmingAtlas?.removeAttribute('src');
+      };
+      syncAtlasPrewarm = () => {
+        if (!canPrewarm()) {
+          stopPrewarm();
+          return;
+        }
+        if (prewarmCallback !== null || warmingAtlas || nextAtlas === optionalAtlasUrls.length) return;
+        prewarmCallback = requestIdleCallback(async () => {
+          prewarmCallback = null;
+          if (!canPrewarm()) return;
+          const image = new Image();
+          warmingAtlas = image;
+          image.src = optionalAtlasUrls[nextAtlas++];
+          try {
+            await image.decode();
+          } catch {
+            // CSS can request this atlas when its pose is used.
+          } finally {
+            warmingAtlas = null;
+            syncAtlasPrewarm();
+          }
+        });
+      };
+      addEventListener('focus', syncAtlasPrewarm);
+      addEventListener('blur', stopPrewarm);
+      addEventListener('pageshow', syncAtlasPrewarm);
+      document.addEventListener('visibilitychange', syncAtlasPrewarm);
+      syncAtlasPrewarm();
+
       const preset = activityPresets[state.activity];
       nextRoamAt = Date.now() + (state.activity === 'calm' ? between(preset.roam) : state.activity === 'playful' ? 10000 : 15000);
       addEventListener('blur', () => {

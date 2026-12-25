@@ -178,7 +178,7 @@ test('Unpacked Chrome recovers from a remote yarn interruption and a nap deadlin
     }.toString());
     const destination = { x: point.x + dx, y: point.y + dy };
     await chrome.call('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', buttons: 1, clickCount: 1 }, tab.sessionId);
-    await chrome.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...destination, buttons: 1 }, tab.sessionId);
+    await chrome.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...destination, button: 'left', buttons: 1 }, tab.sessionId);
     const up = () => chrome.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...destination, button: 'left', clickCount: 1 }, tab.sessionId);
     if (release) await up();
     return up;
@@ -190,11 +190,25 @@ test('Unpacked Chrome recovers from a remote yarn interruption and a nap deadlin
   await waitFor(() => positionInTab(chrome, page, { x: .2, y: .65 }), 'incoming position');
   await waitFor(async () => !(await chrome.nodeInPet(page, '.toy-yarn-fixed')), 'interrupted yarn to be removed');
 
-  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({sleeping:true,wakeAt:Date.now()+1000})');
-  await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'timed nap');
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({sleeping:true,wakeAt:null})');
+  await waitFor(() => chrome.nodeInPet(page, '.anchor.sleeping'), 'nap ready for a held pointer');
+  await chrome.pet(page, function () {
+    const kitten = this.querySelector('.kitten');
+    kitten.addEventListener('pointerdown', event => { kitten.dataset.testPointer = String(event.pointerId); }, { once: true });
+  }.toString());
   const release = await drag(page, 0, 0, false);
+  await waitFor(() => chrome.pet(page, function () {
+    const kitten = this.querySelector('.kitten');
+    return Boolean(kitten.dataset.testPointer && kitten.hasPointerCapture(Number(kitten.dataset.testPointer)));
+  }.toString()), 'actual held pointer capture');
+  // Start the deadline only once the pointer is captured; slow browser setup must not consume it.
+  await chrome.evaluate(chrome.popup, 'chrome.storage.local.set({wakeAt:Date.now()+1000})');
   await delay(1150);
   assert.equal((await stored(chrome, ['sleeping'])).sleeping, true, 'The kitten waits for the held pointer');
+  assert.ok(await chrome.pet(page, function () {
+    const kitten = this.querySelector('.kitten');
+    return kitten.hasPointerCapture(Number(kitten.dataset.testPointer));
+  }.toString()), 'The deadline update did not release the held pointer');
   // Suppress the click so it cannot wake the kitten and hide a failed deadline retry.
   await chrome.pet(page, function () {
     this.querySelector('.kitten').addEventListener('click', event => event.stopImmediatePropagation(), { capture: true, once: true });

@@ -55,6 +55,10 @@ The suite covers popup actions, animation, Quiet Mode, reduced motion, state acr
 
 Lovebug can now explore different locations and settle there. She investigates a destination before grooming, playing, or resting. Calm favors quieter gestures and infrequent visits, Normal balances exploration with calm moments, and Playful explores and plays more. Autonomous visits remain local to the foreground tab; only manual drag placement follows other tabs and browsing restarts. The HD update remasters the same cream-and-taupe kitten design at 384px per sprite cell (192 CSS px on screen), with eight distance-synchronized walk poses, drawn turns, stretches and yawns. The original sprite and portrait files are retained; care and other settings are unchanged.
 
+## Unreleased local review build
+
+The upcoming interactive build adds draggable yarn, lifted-ball jumping and landing, independent eating art, drawn affectionate and play reactions, and four distinct breathing/resting poses. This branch is for local review only; the download links above still refer to the published v1.5.0 release. No extra browser permissions or network requests are required.
+
 ## Customize
 
 - Edit [messages.js](messages.js) to personalize notes and time-of-day greetings.
