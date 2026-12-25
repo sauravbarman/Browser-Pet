@@ -3,23 +3,23 @@
 
   A tiny kitten who keeps you company on ordinary webpages. She walks, naps, plays, and leaves the occasional love note.
 
-  [![Download Little Lovebug v1.6.0](https://img.shields.io/badge/Download%20v1.6.0-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.6.0/Little-Lovebug-v1.6.0.zip)
+  [![Download Little Lovebug v1.7.0](https://img.shields.io/badge/Download%20v1.7.0-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.7.0/Little-Lovebug-v1.7.0.zip)
 
   [Latest release](https://github.com/sauravbarman/Browser-Pet/releases/latest) · [Changelog](CHANGELOG.md) · [Installation](#install-in-chrome)
 
   [![Extension tests on main](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml?query=branch%3Amain)
-  [![Version 1.6.0](https://img.shields.io/badge/version-1.6.0-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.6.0)
+  [![Version 1.7.0](https://img.shields.io/badge/version-1.7.0-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.7.0)
 </div>
 
 ## Meet Lovebug
 
 <img src="docs/media/lovebug-preview.gif" width="720" alt="Little Lovebug turns, walks using the HD sprites, and settles in a new spot.">
 
-Sampled directly from a 2× display-density Chrome test of the HD walking artwork retained in v1.6.0. The GIF is a sampled preview, not the live animation frame rate. [View the still image](docs/media/lovebug-preview-still.png).
+Sampled directly from a 2× display-density Chrome test of the HD walking artwork introduced in v1.5.0 and retained in v1.7.0. The GIF is a sampled preview, not the live animation frame rate. [View the still image](docs/media/lovebug-preview-still.png).
 
 ## Install in Chrome
 
-1. [Download the v1.6.0 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.6.0/Little-Lovebug-v1.6.0.zip) and extract it.
+1. [Download the v1.7.0 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.7.0/Little-Lovebug-v1.7.0.zip) and extract it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked**, then select the extracted folder containing `manifest.json`.
 4. Refresh an ordinary HTTP(S) webpage. To reach the controls quickly, open Chrome's **Extensions** menu and pin **Little Lovebug**.
@@ -41,7 +41,7 @@ The extension checks focus without reading what you type. It does not collect or
 
 ## Testing and compatibility
 
-v1.6.0 was verified in unpacked Chrome on Windows with 20 passing local regression tests and a ten-minute foreground observation (26 walks, 12 distinct destinations, four completed naps, and no runtime errors). The CI badge reports the current main-branch workflow. Physical macOS testing is pending.
+v1.7.0 was verified in unpacked Chrome on Windows with 26 passing local regression tests and a ten-minute foreground observation (25 walks, 11 distinct destinations, four completed naps, and no runtime errors). The CI badge reports the current main-branch workflow. Physical macOS testing is pending.
 
 With Node.js 24 and Chrome installed, run the tests from the repository root:
 
@@ -61,9 +61,9 @@ Lovebug can now explore different locations and settle there. She investigates a
 
 Drag the yarn ball and she follows its direction. Lift it within reach to see her spring upward, then land and catch the released toy. Feeding has dedicated sniff, bite, chew and lip-lick poses, while petting and resting have their own gestures. Four distinct sleeping poses and natural tail movement give her more variety. No extra browser permissions or external network requests are required.
 
-## Unreleased companion review build
+## Interactive companionship
 
-The local v1.7.0 candidate adds more ways to interact with Lovebug. Move your mouse gently back and forth across her head or body (without holding a button) to see directional affection. To hear the optional soft purr, turn on **Purr while petting** in the popup and click the kitten to unlock Web Audio for that tab. A fresh click may be needed after inactivity or a tab switch. The default remains silent. The separate **Feather wand** button starts manual play: drag its handle or lure, lift it within reach, and release it to let her catch it. New personality behaviors include occasional drawn glances toward nearby cursor movement, a sleepy blink/yawn/stretch when waking, and short local walks to settle for naps near recent nearby movement without crowding the pointer. Only a single nearby pointer position is held in tab memory for at most 15 seconds; no cursor history or personal data is stored or transmitted. When dragging her, the kitten now shows independently drawn dangling paws and lands into a soft crouch before settling. **Cozy box** starts a temporary cardboard hideout visit: she walks over, climbs inside, peeks and plays, curls up briefly, then exits. A short, friendly stretch and affectionate greeting may appear when returning after at least 110 seconds away, with a five-minute cooldown per tab. It never wakes a manually sleeping kitten or awards care points. The box and greetings do not save any new position or activity history. All release download links above still refer to v1.6.0.
+v1.7.0 adds more ways to interact with Lovebug. Move your mouse gently back and forth across her head or body (without holding a button) to see directional affection. To hear the optional soft purr, turn on **Purr while petting** in the popup and click the kitten to unlock Web Audio for that tab. A fresh click may be needed after inactivity or a tab switch. The default remains silent. The separate **Feather wand** button starts manual play: drag its handle or lure, lift it within reach, and release it to let her catch it. New personality behaviors include occasional drawn glances toward nearby cursor movement, a sleepy blink/yawn/stretch when waking, and short local walks to settle for naps near recent nearby movement without crowding the pointer. Only a single nearby pointer position is held in tab memory for at most 15 seconds; no cursor history or personal data is stored or transmitted. When dragging her, the kitten now shows independently drawn dangling paws and lands into a soft crouch before settling. **Cozy box** starts a temporary cardboard hideout visit: she walks over, climbs inside, peeks and plays, curls up briefly, then exits. A short, friendly stretch and affectionate greeting may appear when returning after at least 110 seconds away, with a five-minute cooldown per tab. It never wakes a manually sleeping kitten or awards care points. The box and greetings do not save any new position or activity history.
 
 ## Customize
 

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] - Local companion review candidate
+## [1.7.0] - 2026-12-26
 
 ### Added
 * Gently stroke the kitten with a mouse in small back-and-forth movements to make her lean toward the pointer and reward affectionate care once per interaction cooldown.
@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Privacy and compatibility
 * The pointer is sampled only locally around the kitten for optional transient reactions. The latest nearby point expires within 15 seconds, and there is no pointer history, transmission, tracking, new permission, or external audio request. Existing care settings and manual home remain unchanged.
-* Local review only; v1.6.0 remains the published release.
+### Verification
+* Windows Chrome: 26/26 local regression tests passed. A ten-minute headed observation captured 563 frames, 25 walks, 11 distinct destinations, four completed naps and zero runtime errors. Physical macOS testing is pending.
 
 ## [1.6.0] - 2026-12-26
 
