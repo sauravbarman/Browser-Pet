@@ -21,6 +21,15 @@ test('Mimi keeps the approved front-facing accessories but no collar or jumping 
     for (const name of Object.keys(atlases)) {
       const im = new Image(); im.src = name; await im.decode();
       results[name] = {w:im.naturalWidth,h:im.naturalHeight};
+      if(name==='pet-gestures-hd.png'){
+        const canvas=document.createElement('canvas');canvas.width=384;canvas.height=384;
+        const g=canvas.getContext('2d',{willReadFrequently:true});
+        results[name].activeNecks=[];
+        for(const row of [0,1]) for(let col=0;col<4;col++){
+          g.clearRect(0,0,384,384);g.drawImage(im,col*384,row*384,384,384,0,0,384,384);
+          results[name].activeNecks.push(pink(g.getImageData(60,210,256,100).data));
+        }
+      }
       if(name==='pet-sprites-hd.png'||name==='pet-sitting-hd.png'||name==='pet-box-hd.png') {
         const canvas=document.createElement('canvas');canvas.width=384;canvas.height=384;
         const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,384,384,0,0,384,384);
@@ -60,6 +69,8 @@ test('Mimi keeps the approved front-facing accessories but no collar or jumping 
   assert.deepEqual(source['pet-sprites-hd.png'].movingNecks,Array(11).fill(0),'no collar on either gait or side-turn poses');
   assert.equal(source['pet-sprites-hd.png'].movingEars.length,11);
   assert.ok(source['pet-sprites-hd.png'].movingEars.every(n=>n<20),'no pink bow on walking and side-turn frames');
+  assert.equal(source['pet-gestures-hd.png'].activeNecks.length,8);
+  assert.ok(source['pet-gestures-hd.png'].activeNecks.every(n=>n<10),'no collar fragments during entire petting and happy cycles');
   assert.equal(source['pet-box-hd.png'].emptyBoxPink,0,'empty box is not wearing accessories');
   await chrome.evaluate(chrome.popup,'chrome.storage.local.set({name:"Mimi",surpriseGifts:false,hidden:false,sleeping:false,activity:"calm",position:{x:0.8,y:0.7}})');
   const page=await chrome.openTab(url);

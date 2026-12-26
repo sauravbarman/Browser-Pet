@@ -2,6 +2,12 @@
 
 All notable changes to the **Little Lovebug (Browser Pet)** Chrome extension are documented in this file.
 
+## [1.8.2] - 2026-12-27
+
+- Consolidated accessory correction: retain Mimi’s approved bow, collar and name charm on stable front-facing poses; hide the accessories during walking, side turns and active/occluded poses.
+- Remove the pink collar and name charm throughout all eight petting and happy gesture frames, avoiding overlaps with paws and cheek fur. Stable idle collar, sprite geometry, animation timings and features unchanged.
+- Verification: focused outfit and gesture-animation tests passed on Windows Chrome; the earlier v1.8.1 release remains available.
+
 ## [1.8.1] - 2026-12-27
 
 - Keep Mimi’s pink collar and script name on stable front-facing poses. Hide them during walking, side turns and complex active poses to avoid per-frame collar jitter. Artwork geometry, animation timings and interaction features are unchanged.
