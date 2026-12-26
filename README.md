@@ -3,12 +3,12 @@
 
   A tiny kitten who keeps you company on ordinary webpages. She walks, naps, plays, and leaves the occasional love note.
 
-  [![Download Little Lovebug v1.8.0](https://img.shields.io/badge/Download%20v1.8.0-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.8.0/Little-Lovebug-v1.8.0.zip)
+  [![Download Little Lovebug v1.8.1](https://img.shields.io/badge/Download%20v1.8.1-974464?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.8.1/Little-Lovebug-v1.8.1.zip)
 
   [Latest release](https://github.com/sauravbarman/Browser-Pet/releases/latest) · [Changelog](CHANGELOG.md) · [Installation](#install-in-chrome)
 
   [![Extension tests on main](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sauravbarman/Browser-Pet/actions/workflows/test.yml?query=branch%3Amain)
-  [![Version 1.8.0](https://img.shields.io/badge/version-1.8.0-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.8.0)
+  [![Version 1.8.1](https://img.shields.io/badge/version-1.8.1-974464)](https://github.com/sauravbarman/Browser-Pet/releases/tag/v1.8.1)
 </div>
 
 ## Meet Lovebug
@@ -23,7 +23,7 @@ Sampled directly from a 2× display-density Chrome test of the HD walking artwor
 
 ## Install in Chrome
 
-1. [Download the v1.8.0 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.8.0/Little-Lovebug-v1.8.0.zip) and extract it.
+1. [Download the v1.8.1 ZIP](https://github.com/sauravbarman/Browser-Pet/releases/download/v1.8.1/Little-Lovebug-v1.8.1.zip) and extract it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked**, then select the extracted folder containing `manifest.json`.
 4. Refresh an ordinary HTTP(S) webpage. To reach the controls quickly, open Chrome's **Extensions** menu and pin **Little Lovebug**.
@@ -45,7 +45,7 @@ The extension checks focus without reading what you type. It does not collect or
 
 ## Testing and compatibility
 
-v1.8.0 was verified in unpacked Chrome on Windows with 29 passing local regression tests, including real keyboard input, Quiet Mode, the popup rename option and the updated HD artwork at 1× and 2× display density. The v1.7.0 ten-minute foreground observation remains documented in the changelog. The CI badge reports the current main-branch workflow. Physical macOS testing is pending.
+v1.8.1 passed seven targeted Windows Chrome tests, covering the revised artwork and existing gait, care, eating, pickup and resting animations. v1.8.0 was verified in unpacked Chrome on Windows with 29 passing local regression tests, including real keyboard input, Quiet Mode, the popup rename option and the updated HD artwork at 1× and 2× display density. The v1.7.0 ten-minute foreground observation remains documented in the changelog. The CI badge reports the current main-branch workflow. Physical macOS testing is pending.
 
 With Node.js 24 and Chrome installed, run the tests from the repository root:
 
