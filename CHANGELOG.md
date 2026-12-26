@@ -2,6 +2,10 @@
 
 All notable changes to the **Little Lovebug (Browser Pet)** Chrome extension are documented in this file.
 
+## Unreleased
+
+- Keep Mimi’s pink collar and script name on stable front-facing poses. Hide them during walking, side turns and complex active poses to avoid per-frame collar jitter. The bow, artwork geometry, animation timings and interaction features are unchanged.
+
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 

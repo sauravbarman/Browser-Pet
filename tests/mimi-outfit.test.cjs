@@ -4,7 +4,7 @@ const { writeFile, mkdir } = require('node:fs/promises');
 const { join } = require('node:path');
 const { localPage, openChrome, disposableProfile, waitFor } = require('./chrome-fixture.cjs');
 
-test('Mimi artwork retains HD atlas geometry and shows the approved pink accessories in real Chrome', { timeout: 35000 }, async t => {
+test('Mimi keeps the approved front-facing accessories but no collar on all eight walking poses or side turns', { timeout: 35000 }, async t => {
   const url = await localPage(t);
   const chrome = await openChrome(await disposableProfile(t));
   const source = await chrome.evaluate(chrome.popup, (async function(){
@@ -29,6 +29,15 @@ test('Mimi artwork retains HD atlas geometry and shows the approved pink accesso
           results[name].collar=pink(g.getImageData(88,242,172,28).data);
           results[name].pendant=pink(g.getImageData(146,270,52,24).data,30,1);
           results[name].rightBow=pink(g.getImageData(220,80,62,52).data);
+          if(name==='pet-sprites-hd.png'){
+            results[name].movingNecks=[];
+            for (const row of [2,5,6]) for(let col=0;col<4;col++){
+              if(row===6&&col===0) continue;
+              g.clearRect(0,0,384,384);
+              g.drawImage(im,col*384,row*384,384,384,0,0,384,384);
+              results[name].movingNecks.push(pink(g.getImageData(180,222,116,88).data));
+            }
+          }
         }
       }
     }
@@ -45,6 +54,8 @@ test('Mimi artwork retains HD atlas geometry and shows the approved pink accesso
     assert.ok(source[f].pendant>45,'pink name charm on '+f);
     assert.ok(source[f].rightBow>100,'right-ear pink bow on '+f);
   }
+  assert.equal(source['pet-sprites-hd.png'].movingNecks.length,11);
+  assert.deepEqual(source['pet-sprites-hd.png'].movingNecks,Array(11).fill(0),'no collar on either gait or side-turn poses');
   assert.equal(source['pet-box-hd.png'].emptyBoxPink,0,'empty box is not wearing accessories');
   await chrome.evaluate(chrome.popup,'chrome.storage.local.set({name:"Mimi",surpriseGifts:false,hidden:false,sleeping:false,activity:"calm",position:{x:0.8,y:0.7}})');
   const page=await chrome.openTab(url);
