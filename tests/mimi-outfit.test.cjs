@@ -4,7 +4,7 @@ const { writeFile, mkdir } = require('node:fs/promises');
 const { join } = require('node:path');
 const { localPage, openChrome, disposableProfile, waitFor } = require('./chrome-fixture.cjs');
 
-test('Mimi keeps the approved front-facing accessories but no collar on all eight walking poses or side turns', { timeout: 35000 }, async t => {
+test('Mimi keeps the approved front-facing accessories but no collar or jumping bow on all eight walking poses or side turns', { timeout: 35000 }, async t => {
   const url = await localPage(t);
   const chrome = await openChrome(await disposableProfile(t));
   const source = await chrome.evaluate(chrome.popup, (async function(){
@@ -31,11 +31,13 @@ test('Mimi keeps the approved front-facing accessories but no collar on all eigh
           results[name].rightBow=pink(g.getImageData(220,80,62,52).data);
           if(name==='pet-sprites-hd.png'){
             results[name].movingNecks=[];
+            results[name].movingEars=[];
             for (const row of [2,5,6]) for(let col=0;col<4;col++){
               if(row===6&&col===0) continue;
               g.clearRect(0,0,384,384);
               g.drawImage(im,col*384,row*384,384,384,0,0,384,384);
               results[name].movingNecks.push(pink(g.getImageData(180,222,116,88).data));
+              results[name].movingEars.push(pink(g.getImageData(0,0,384,220).data));
             }
           }
         }
@@ -56,6 +58,8 @@ test('Mimi keeps the approved front-facing accessories but no collar on all eigh
   }
   assert.equal(source['pet-sprites-hd.png'].movingNecks.length,11);
   assert.deepEqual(source['pet-sprites-hd.png'].movingNecks,Array(11).fill(0),'no collar on either gait or side-turn poses');
+  assert.equal(source['pet-sprites-hd.png'].movingEars.length,11);
+  assert.ok(source['pet-sprites-hd.png'].movingEars.every(n=>n<20),'no pink bow on walking and side-turn frames');
   assert.equal(source['pet-box-hd.png'].emptyBoxPink,0,'empty box is not wearing accessories');
   await chrome.evaluate(chrome.popup,'chrome.storage.local.set({name:"Mimi",surpriseGifts:false,hidden:false,sleeping:false,activity:"calm",position:{x:0.8,y:0.7}})');
   const page=await chrome.openTab(url);
