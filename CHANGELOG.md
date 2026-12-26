@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.8.0] - 2026-12-27
+
+### Added
+* Mimi's pink right-ear bow, slim pink collar and petite matte-pink cursive name charm. Updated the 99 occupied HD animation cells, popup portrait and toolbar icon while preserving the original poses, dimensions and motion timings. Fur, paws and props naturally obscure accessories when appropriate.
+* A dedicated **Rename kitten** action in the extension popup, independent of website keyboard shortcuts.
+
+### Fixed
+* The care-menu rename field no longer bubbles its typing events into ordinary website keyboard shortcuts or triggers Quiet Mode. Names can be saved by clicking Save or pressing Enter; the existing webpage typing-hide behavior is preserved.
+
+### Verification
+* Windows Chrome: all 29 local regression tests passed, including the rename interaction, Quiet Mode, movement, play, care and HD outfit rendering. Inspected the actual browser at 1× and 2× density. Physical macOS testing is pending. Permissions and local-only storage remain unchanged.
+
 ## [1.7.0] - 2026-12-26
 
 ### Added

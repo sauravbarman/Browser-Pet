@@ -8,6 +8,49 @@ const frequencySelect = document.getElementById('giftFrequency');
 const messagesToggle = document.getElementById('giftMessages');
 const activitySelect = document.getElementById('activity');
 const purrToggle = document.getElementById('purrEnabled');
+const renameToggle = document.getElementById('renameToggle');
+const renameForm = document.getElementById('renameForm');
+const renameName = document.getElementById('renameName');
+const renameSave = document.getElementById('renameSave');
+const renameCancel = document.getElementById('renameCancel');
+
+function closeRename() {
+  renameForm.hidden = true;
+  renameToggle.setAttribute('aria-expanded', 'false');
+  renameToggle.focus();
+}
+
+renameToggle.addEventListener('click', () => {
+  if (!renameForm.hidden) { closeRename(); return; }
+  renameName.value = petName.textContent || 'Lovebug';
+  renameForm.hidden = false;
+  renameToggle.setAttribute('aria-expanded', 'true');
+  renameName.focus();
+  renameName.select();
+});
+renameCancel.addEventListener('click', closeRename);
+renameForm.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.isComposing) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeRename();
+  }
+});
+renameForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const name = renameName.value.trim().slice(0, 30) || 'Lovebug';
+  renameSave.disabled = true;
+  try {
+    await chrome.storage.local.set({name});
+    petName.textContent = name;
+    closeRename();
+    status.textContent = 'Kitten name saved.';
+  } catch {
+    status.textContent = 'Could not save the kitten name. Please try again.';
+  } finally {
+    renameSave.disabled = false;
+  }
+});
 
 function showActivity(value) {
   activitySelect.value = ['calm', 'normal', 'playful'].includes(value) ? value : 'normal';

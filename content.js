@@ -360,7 +360,9 @@
     return state.hidden || document.hidden || quietReason !== null;
   }
   function syncQuiet() {
-    const focused = focusedElement(document.activeElement);
+    // Keep the care menu's own field independent of webpage Quiet Mode.
+    const active = document.activeElement;
+    const focused = active === host ? null : focusedElement(active);
     const editing = focused && !focused.readOnly && !focused.disabled &&
       (focused.isContentEditable || focused.matches('textarea,input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password],[type=number])'));
     const next = document.fullscreenElement ? 'fullscreen' : editing ? 'editing' : null;
@@ -2748,8 +2750,16 @@
       cancelToy(); cancelPeekaboo(true); cancelGift(); callbacks['Pet']();
     });
     document.addEventListener('pointerdown', e => { if (!e.composedPath().includes(host)) { panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); } }, true);
+    // Closed shadow roots retarget their input events to the pet host. Keep
+    // rename keystrokes from bubbling into a site's keyboard shortcuts.
+    for (const type of ['keypress', 'keyup', 'beforeinput', 'input']) {
+      root.addEventListener(type, e => {
+        if (e.composedPath().includes(rename)) e.stopPropagation();
+      });
+    }
     root.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
+      if (e.composedPath().includes(rename)) e.stopPropagation();
+      if (e.key === 'Escape' && !e.isComposing) {
         cancelGreeting();
         if (chasingYarn || boxSession) cancelToy(false);
         panel.hidden = true; kitten.setAttribute('aria-expanded', 'false'); kitten.focus();
